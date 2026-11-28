@@ -684,7 +684,6 @@ private fun langLabel(code: String): String = when (code) {
     "ar" -> "العربية"
     "en" -> "English"
     "hi" -> "हिन्दी"
-    "ur" -> "اردو"
     "tr" -> "Türkçe"
     else -> code
 }

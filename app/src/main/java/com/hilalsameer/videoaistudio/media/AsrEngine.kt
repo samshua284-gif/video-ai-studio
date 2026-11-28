@@ -302,7 +302,7 @@ class AsrEngine(private val context: Context) {
 
     /**
      * Transcribe a 16 kHz mono WAV (MediaCommands.extractWav16k).
-     * [language] is a Whisper code ("ar", "en", "hi", "ur") or ""
+     * [language] is a Whisper code ("ar", "en", "hi", "tr") or ""
      * for automatic detection. Progress is reported once with the
      * plan's total before decoding starts (0.9.4) and then per
      * decoded speech chunk (0.7.0: chunks, not fixed windows — a

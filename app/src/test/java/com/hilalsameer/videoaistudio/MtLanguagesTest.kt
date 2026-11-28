@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** TD-021 regression lock: the UI→FLORES map is part of the
- *  NLLB model's contract. The five codes below were verified
+ *  NLLB model's contract. The four codes below were verified
  *  against the model's own tokenizer (Xenova/
  *  nllb-200-distilled-600M): each is present in its
  *  vocabulary. 0.6.0–0.9.2 shipped a wrong Arabic code —
@@ -16,7 +16,14 @@ import org.junit.Test
  *  diagnostics surfaced the real error, the failure was
  *  invisible. If this test fails, someone edited the map
  *  away from the model's codes: check the tokenizer, not
- *  this test. */
+ *  this test.
+ *
+ *  TD-029 (0.10.4): Urdu ("ur" to "urd_Arab") was REMOVED
+ *  from the map by the owner's order — transcription never
+ *  offered Urdu, so the two tools now serve one language
+ *  set: Arabic, English, Hindi, Turkish. The removal is
+ *  part of the lock: a re-appearing "ur" entry fails here
+ *  exactly like a wrong code would. */
 class MtLanguagesTest {
 
     @Test
@@ -26,7 +33,6 @@ class MtLanguagesTest {
                 "ar" to "arb_Arab",
                 "en" to "eng_Latn",
                 "hi" to "hin_Deva",
-                "ur" to "urd_Arab",
                 "tr" to "tur_Latn"
             ),
             MtLanguages.codes
@@ -42,8 +48,12 @@ class MtLanguagesTest {
     fun everyServedLanguageResolves() {
         assertEquals("eng_Latn", MtLanguages.flores("en"))
         assertEquals("hin_Deva", MtLanguages.flores("hi"))
-        assertEquals("urd_Arab", MtLanguages.flores("ur"))
         assertEquals("tur_Latn", MtLanguages.flores("tr"))
+    }
+
+    @Test
+    fun urduNoLongerResolves() {
+        assertNull(MtLanguages.flores("ur"))
     }
 
     @Test

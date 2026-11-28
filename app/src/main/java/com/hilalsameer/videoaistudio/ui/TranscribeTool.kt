@@ -44,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -237,26 +238,59 @@ private fun InputPreview(info: VideoInfo, jobActive: Boolean) {
         }
     }
 
+    // The VideoView's listeners, installed by the factory and
+    // re-installed on every rebind (0.10.4) so they always write
+    // to THIS composition's state holders, never a replaced
+    // input's. Returning true from the error listener also
+    // suppresses the platform's own "cannot play" dialog — the
+    // honest line below replaces it.
+    fun bindPreviewListeners(vv: VideoView) {
+        vv.setOnErrorListener { _, _, _ ->
+            failed = true
+            playing = false
+            true
+        }
+        vv.setOnCompletionListener {
+            playing = false
+            positionMs = 0
+            try { vv.seekTo(0) } catch (e: Exception) { }
+        }
+    }
+
     Column(modifier = Modifier.padding(top = 8.dp)) {
         if (isVideo) {
             AndroidView(
                 factory = { ctx ->
                     VideoView(ctx).also { vv ->
                         videoView = vv
+                        vv.tag = uri
+                        bindPreviewListeners(vv)
                         vv.setVideoURI(uri)
-                        // Returning true also suppresses the
-                        // platform's own "cannot play" dialog —
-                        // the honest line below replaces it.
-                        vv.setOnErrorListener { _, _, _ ->
-                            failed = true
-                            playing = false
-                            true
-                        }
-                        vv.setOnCompletionListener {
-                            playing = false
-                            positionMs = 0
-                            try { vv.seekTo(0) } catch (e: Exception) { }
-                        }
+                    }
+                },
+                update = { vv ->
+                    // 0.10.4 (TD-029): AndroidView runs the
+                    // factory ONCE, when the view first enters
+                    // composition; a replaced input only ever
+                    // recomposes. Without this update the view
+                    // kept the previous video's picture forever
+                    // (setVideoURI was never called again) while
+                    // videoView — a remember(uri) holder —
+                    // re-initialised to null and nothing ever
+                    // re-assigned it, so Play silently did
+                    // nothing. The tag carries the URI the view
+                    // is bound to; a different incoming URI
+                    // rebinds fully: old playback stopped, the
+                    // new source set, the readout reset.
+                    videoView = vv
+                    if (vv.tag != uri) {
+                        vv.tag = uri
+                        try { vv.stopPlayback() } catch (e: Exception) { }
+                        bindPreviewListeners(vv)
+                        vv.setVideoURI(uri)
+                        playing = false
+                        positionMs = 0
+                        failed = false
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(220.dp)
@@ -297,13 +331,16 @@ private fun InputPreview(info: VideoInfo, jobActive: Boolean) {
     }
 }
 
-/** Whisper language choices: "" = automatic detection (Feature E). */
+/** Whisper language choices: "" = automatic detection (Feature E).
+ *  0.10.4 (TD-029): Turkish replaces Urdu — the same four
+ *  spoken languages the translation tool serves, so a film
+ *  can be transcribed and translated in one language set. */
 private val ASR_LANGS = listOf(
     "" to "تلقائي",
     "ar" to "العربية",
     "en" to "English",
     "hi" to "हिन्दी",
-    "ur" to "اردو"
+    "tr" to "Türkçe"
 )
 
 @Composable
@@ -319,7 +356,16 @@ fun TranscribeToolScreen(state: StudioState, onBack: () -> Unit) {
     val prefs = remember {
         context.getSharedPreferences(STUDIO_PREFS, Context.MODE_PRIVATE)
     }
-    var lang by remember { mutableStateOf(prefs.getString(KEY_ASR_LANG, "") ?: "") }
+    // 0.10.4 (TD-029): a stored code the picker no longer
+    // offers (Urdu, removed) falls back to automatic instead
+    // of feeding the engine a language no list admits to.
+    var lang by remember {
+        mutableStateOf(
+            (prefs.getString(KEY_ASR_LANG, "") ?: "").takeIf { saved ->
+                ASR_LANGS.any { it.first == saved }
+            } ?: ""
+        )
+    }
     LaunchedEffect(lang) { prefs.edit().putString(KEY_ASR_LANG, lang).apply() }
     var editedText by remember { mutableStateOf("") }
     var pendingExport by remember { mutableStateOf<File?>(null) }
@@ -698,14 +744,22 @@ fun TranscribeToolScreen(state: StudioState, onBack: () -> Unit) {
             // 0.9.2 (TD-020): hear — or watch — the imported
             // file before transcribing it (the owner's order
             // after importing a WhatsApp voice note).
-            InputPreview(
-                info = info,
-                jobActive = job is TranscribeJobState.Preparing ||
-                    job is TranscribeJobState.Extracting ||
-                    job is TranscribeJobState.LoadingEngine ||
-                    job is TranscribeJobState.Transcribing ||
-                    job is TranscribeJobState.Cancelling
-            )
+            // 0.10.4 (TD-029): keyed by the input's URI — a
+            // replaced input retires the whole preview instance
+            // (its DisposableEffect releases the old player and
+            // view through that instance's own state holders)
+            // and a fresh instance binds the new file, instead
+            // of one instance trying to re-key its innards.
+            key(info.uri) {
+                InputPreview(
+                    info = info,
+                    jobActive = job is TranscribeJobState.Preparing ||
+                        job is TranscribeJobState.Extracting ||
+                        job is TranscribeJobState.LoadingEngine ||
+                        job is TranscribeJobState.Transcribing ||
+                        job is TranscribeJobState.Cancelling
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
 

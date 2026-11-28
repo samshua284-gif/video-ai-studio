@@ -1763,3 +1763,86 @@ What only the owner's phone can prove: the feel of the
 buttons in the card row and the nudged playback landing
 on the speech to his ear — the harness proves the
 arithmetic and the clamps, not his audition.
+
+## TD-029 — Preview rebind on input replace; Turkish in, Urdu out (0.10.4, 2026-11-28)
+
+Two items from the owner's field use on the night 0.10.3
+landed, each his own report.
+
+**1. The transcription preview never rebound a replaced
+input (defect, field-found).** He imported a video,
+replaced it with another, and the screen kept the FIRST
+video's picture; Play did nothing; only the duration text
+changed. Root cause, in ui/TranscribeTool.kt's
+InputPreview (0.9.2): the AndroidView's factory creates
+the VideoView and calls setVideoURI(uri) — and
+AndroidView invokes factory exactly once, when the view
+first enters composition. A replaced input only
+recomposes (StudioState.currentInfo is snapshot state);
+recomposition invokes AndroidView's update, which the
+code never supplied, so the new URI never reached the
+view. Compounding it, the videoView state holder is
+remember(uri): on the change it re-initialised to null,
+and with the factory never re-running, nothing ever
+re-assigned it — toggle() read null and returned
+silently. The info card, rendering the new VideoInfo
+parameter directly, updated name and duration correctly:
+exactly the owner's symptom split. The error/completion
+listeners installed in the factory also captured the
+first composition's state holders, so even they wrote to
+stale state after a change.
+
+The fix is two-layered. At the call site the preview is
+now key(info.uri): a replaced input retires the whole
+preview instance — its DisposableEffect releases the old
+MediaPlayer and stops the old VideoView through that
+instance's own, self-consistent state holders — and a
+fresh instance binds the new file. Inside InputPreview
+the AndroidView gains the missing update: the view's tag
+carries the URI it is bound to, and a different incoming
+URI rebinds fully (stopPlayback, listeners re-installed
+through a shared binder so they capture the current
+holders, setVideoURI, readout reset to 0, failure flag
+cleared) while videoView is re-assigned on every update.
+The audio path rides the same keying: the old player is
+released by the retiring instance and the fresh instance
+builds its MediaPlayer from the new URI on first Play.
+No emulator exists in the build environment: the proof
+here is the full-source type-check and this trace; the
+on-device proof is the owner's.
+
+**2. One language set for both tools (owner's order).**
+«استبدال لغة اردو في الترجمه لأنها غير موجوده في
+التفريغ باللغه التركيه لتفريغ والترجمه» — Urdu existed
+only in translation; he replaces it with Turkish so
+transcription and translation serve the same languages.
+Before: transcription {automatic, ar, en, hi, ur};
+translation source/target {ar, en, hi, ur, tr} (the
+pickers iterate MtLanguages.codes). After: transcription
+{automatic, ar, en, hi, tr}; translation {ar, en, hi,
+tr}. Concretely: ASR_LANGS swaps "ur" for "tr";
+MtLanguages drops "ur" to "urd_Arab" (tr to tur_Latn
+already stood, tokenizer-verified in TD-021) and both
+translation pickers follow the map automatically;
+langLabel's Urdu branch is deleted (its Turkish branch
+already stood). A stored speech-language preference of
+"ur" now falls back to automatic in TranscribeTool
+instead of feeding the engine an unlisted code, and
+TranslateTool's seed already falls back when the stored
+code leaves the map. Whisper's side needs no engine
+change: AsrEngine.buildConfig assigns the language
+string to the sherpa config verbatim, so "tr" flows
+exactly where "hi" flows today. The TD-021 regression
+lock is updated to the four-code map and gains an
+explicit urduNoLongerResolves test — the removal itself
+is locked, not just the remaining codes. No strings.xml
+change: picker labels are the languages' own names in
+code, so AR/EN parity stands at 216/216.
+
+Verification: host harness mt104 (the mt093 twin,
+updated) on the real shipped MtEngine.kt — the map is
+exactly the four codes, Urdu resolves to null; full
+local type-check of all sources, zero errors; JUnit
+twins in CI. What only the owner's phone can prove:
+that video B's picture replaces video A's and plays,
+and the pickers as his eye meets them.

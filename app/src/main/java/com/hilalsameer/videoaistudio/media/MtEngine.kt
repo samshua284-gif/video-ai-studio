@@ -23,7 +23,6 @@ object MtLanguages {
         "ar" to "arb_Arab",
         "en" to "eng_Latn",
         "hi" to "hin_Deva",
-        "ur" to "urd_Arab",
         "tr" to "tur_Latn"
     )
 
