@@ -1846,3 +1846,57 @@ local type-check of all sources, zero errors; JUnit
 twins in CI. What only the owner's phone can prove:
 that video B's picture replaces video A's and plays,
 and the pickers as his eye meets them.
+
+## TD-030 — Language chip rows wrap: FlowRow for the language pickers (0.10.5, 2026-11-29)
+
+A layout defect from the owner's field use of 0.10.4,
+his own report with two screenshots. In the translation
+tool Turkish exists in both the source and target rows,
+but its chip is crushed into a tall pill with the label
+stacked letter-by-letter down one column. In the
+transcription tool the speech-language row shows only
+four chips — تلقائي, العربية, English, and हिन्दी
+squeezed tall — and Türkçe is not visible at all.
+
+The root cause is one shared shape, in
+ui/TranscribeTool.kt and ui/TranslateTool.kt: the
+language chips are rendered by a plain Compose Row —
+no wrapping, no scrolling — holding OutlinedButtons at
+natural width. Five chips (ASR_LANGS) exceed the screen
+width, so the fifth is laid out entirely off-screen
+and the fourth is squeezed into the remaining sliver;
+four chips (MtLanguages) fit only by crushing the
+widest one, and its label wraps inside the crushed
+width. Turkish was never missing from the code —
+ASR_LANGS and MtLanguages have carried it since
+TD-029 — the row simply had nowhere to put it.
+0.10.4's checks were mapping-level (MtLanguagesTest
+and its host twin); nothing measured the composed row
+against a real screen width, so the defect shipped —
+the same lesson as TD-029's preview: a passing harness
+does not prove a layout.
+
+The fix is the container, nothing else. All three
+language-chip rows — transcription speech language,
+translation source, translation target — are now
+FlowRow (foundation-layout, already on the classpath
+via Compose BOM 2024.12.01; no new dependency), and
+each chip label is maxLines = 1 with softWrap = false:
+chips keep their natural width, flow to a second line
+when the row fills, and a label can never stack again.
+A sweep of the whole UI for the same rigid pattern (a
+Row iterating a language list into OutlinedButton
+chips) found no other instance: the correction
+stations take their languages from the translation
+tool's state and render no chip picker of their own,
+and every other Row + forEach in the UI is fixed
+button pairs, full-width cards, or vertical radio
+rows, not chip lists. No language was added or
+removed, no engine or behavior changed, and no string
+changed — parity stands at 216/216.
+
+Verification: full local type-check of all sources,
+zero errors; CI assembleDebug + unit tests green.
+What only the owner's phone can prove: that Türkçe
+now sits visible in the transcription row and reads
+on one line in both translation rows.

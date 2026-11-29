@@ -17,7 +17,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -343,6 +346,7 @@ private val ASR_LANGS = listOf(
     "tr" to "Türkçe"
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TranscribeToolScreen(state: StudioState, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -768,7 +772,14 @@ fun TranscribeToolScreen(state: StudioState, onBack: () -> Unit) {
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold
         )
-        Row(modifier = Modifier.padding(top = 6.dp)) {
+        // 0.10.5 (TD-030): FlowRow — a plain Row pushed the fifth
+        // chip (Türkçe) entirely off-screen and squeezed हिन्दी;
+        // chips now keep their natural width and wrap to a
+        // second line, and labels can never stack.
+        FlowRow(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             ASR_LANGS.forEach { (code, label) ->
                 val selected = lang == code
                 OutlinedButton(
@@ -777,7 +788,7 @@ fun TranscribeToolScreen(state: StudioState, onBack: () -> Unit) {
                     colors = if (selected) ButtonDefaults.outlinedButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     ) else ButtonDefaults.outlinedButtonColors()
-                ) { Text(label) }
+                ) { Text(label, maxLines = 1, softWrap = false) }
             }
         }
         Text(

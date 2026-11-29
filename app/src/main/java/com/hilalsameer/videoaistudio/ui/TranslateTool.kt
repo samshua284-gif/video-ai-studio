@@ -9,7 +9,10 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -92,6 +95,7 @@ private fun parseDurationSec(text: String): Double? {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TranslateToolScreen(state: StudioState, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -479,7 +483,14 @@ fun TranslateToolScreen(state: StudioState, onBack: () -> Unit) {
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold
         )
-        Row(modifier = Modifier.padding(top = 6.dp)) {
+        // 0.10.5 (TD-030): FlowRow — in a plain Row the Türkçe
+        // chip was crushed into a tall pill with its label
+        // stacked letter-by-letter; chips now keep their
+        // natural width and wrap, and labels can never stack.
+        FlowRow(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             MtLanguages.codes.keys.forEach { code ->
                 OutlinedButton(
                     onClick = { srcLang = code },
@@ -487,7 +498,7 @@ fun TranslateToolScreen(state: StudioState, onBack: () -> Unit) {
                     colors = if (srcLang == code) ButtonDefaults.outlinedButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     ) else ButtonDefaults.outlinedButtonColors()
-                ) { Text(langLabel(code)) }
+                ) { Text(langLabel(code), maxLines = 1, softWrap = false) }
             }
         }
         Text(
@@ -496,7 +507,13 @@ fun TranslateToolScreen(state: StudioState, onBack: () -> Unit) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 10.dp)
         )
-        Row(modifier = Modifier.padding(top = 6.dp)) {
+        // 0.10.5 (TD-030): FlowRow — same fix as the source row
+        // above; chips keep their natural width and wrap, and
+        // labels can never stack.
+        FlowRow(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             MtLanguages.codes.keys.forEach { code ->
                 OutlinedButton(
                     onClick = { tgtLang = code },
@@ -504,7 +521,7 @@ fun TranslateToolScreen(state: StudioState, onBack: () -> Unit) {
                     colors = if (tgtLang == code) ButtonDefaults.outlinedButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     ) else ButtonDefaults.outlinedButtonColors()
-                ) { Text(langLabel(code)) }
+                ) { Text(langLabel(code), maxLines = 1, softWrap = false) }
             }
         }
 
