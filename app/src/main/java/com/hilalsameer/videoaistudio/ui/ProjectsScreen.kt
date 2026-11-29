@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -318,6 +319,7 @@ private fun kindVisual(kind: ProjectKind): Pair<ImageVector, Color> = when (kind
     ProjectKind.ENHANCED -> Icons.Filled.GraphicEq to Color(0xFF3DDC84)
     ProjectKind.TRIM -> Icons.Filled.ContentCut to Color(0xFFEF5350)
     ProjectKind.COMPRESS -> Icons.Filled.Compress to Color(0xFF3DDC84)
+    ProjectKind.SUBTITLED -> Icons.Filled.Subtitles to Color(0xFFBA68C8)
 }
 
 private fun kindLabelRes(kind: ProjectKind): Int = when (kind) {
@@ -327,6 +329,7 @@ private fun kindLabelRes(kind: ProjectKind): Int = when (kind) {
     ProjectKind.ENHANCED -> R.string.proj_kind_enhanced
     ProjectKind.TRIM -> R.string.proj_kind_trim
     ProjectKind.COMPRESS -> R.string.proj_kind_compress
+    ProjectKind.SUBTITLED -> R.string.proj_kind_subtitled
 }
 
 /** Does the output behind a locator still exist? */

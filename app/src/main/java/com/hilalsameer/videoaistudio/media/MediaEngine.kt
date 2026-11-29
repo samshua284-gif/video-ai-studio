@@ -281,6 +281,27 @@ object MediaCommands {
         )
     }
 
+    /**
+     * Burn subtitles into the picture (0.11.0, TD-031): the
+     * shipped FFmpegKit's libass subtitles filter, styled by
+     * [style] and rendered with the bundled Arabic font in
+     * [fontsDir] (media/SubtitleBurn.kt). A burn is a full
+     * re-encode — the picture itself changes — at the house
+     * video settings (libx264 veryfast, CRF 20, the trim
+     * tool's); the audio is re-encoded AAC 160k like every
+     * other video tool, and the resolution is never touched.
+     */
+    fun burnSubtitles(
+        input: String, output: String,
+        srtPath: String, fontsDir: String, style: BurnStyle
+    ): Array<String> = arrayOf(
+        "-y", "-i", input,
+        "-vf", subtitlesFilter(srtPath, fontsDir, style),
+        "-codec:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-codec:a", "aac", "-b:a", "160k",
+        output
+    )
+
     /** Extract the audio track as 16 kHz mono WAV — the GTCRN engine's input (TD-004). */
     fun extractWav16k(input: String, wavOut: String): Array<String> = arrayOf(
         "-y", "-i", input,

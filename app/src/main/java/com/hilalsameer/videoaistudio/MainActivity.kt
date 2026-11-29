@@ -90,6 +90,7 @@ import com.hilalsameer.videoaistudio.ui.AudioKind
 import com.hilalsameer.videoaistudio.ui.AudioToolScreen
 import com.hilalsameer.videoaistudio.ui.MediaToolScreen
 import com.hilalsameer.videoaistudio.ui.ProjectsScreen
+import com.hilalsameer.videoaistudio.ui.SubtitlesToolScreen
 import com.hilalsameer.videoaistudio.ui.ToolKind
 import com.hilalsameer.videoaistudio.ui.TranscribeToolScreen
 import com.hilalsameer.videoaistudio.ui.TranslateToolScreen
@@ -109,7 +110,10 @@ val TOOLS = listOf(
     Tool(R.string.tool_mp3, 2),
     Tool(R.string.tool_transcribe, 4),
     Tool(R.string.tool_translate, 5),
-    Tool(R.string.tool_subtitles, 6),
+    // 0.11.0 (TD-031): the subtitles tool is real now — editor,
+    // soft preview and libass burn-in — so, like Projects, its
+    // milestone tag is gone (milestone 0 renders no tag).
+    Tool(R.string.tool_subtitles, 0),
     Tool(R.string.tool_compress, 2),
     Tool(R.string.tool_trim, 2),
     Tool(R.string.tool_audio, 3),
@@ -202,6 +206,7 @@ fun StudioApp() {
                 9 -> AudioToolScreen(AudioKind.ENHANCE, state, onBack = { nav.popBackStack() })
                 4 -> TranscribeToolScreen(state, onBack = { nav.popBackStack() })
                 5 -> TranslateToolScreen(state, onBack = { nav.popBackStack() })
+                6 -> SubtitlesToolScreen(state, onBack = { nav.popBackStack() })
                 12 -> ProjectsScreen(
                     onBack = { nav.popBackStack() },
                     onSettings = { nav.navigate("tool/13") }

@@ -1,0 +1,12 @@
+Noto Naskh Arabic Regular — bundled font for subtitle burning
+(0.11.0, TD-031). It ships as NotoNaskhArabic-Regular.ttf.b64
+and is decoded to app storage at first use so the libass
+renderer always finds a proper Arabic font, whatever fonts the
+device itself carries.
+
+Copyright 2019-2020 Google LLC. All Rights Reserved.
+Noto is a trademark of Google LLC.
+
+This Font Software is licensed under the SIL Open Font License,
+Version 1.1. This license is available with a FAQ at:
+http://scripts.sil.org/OFL
