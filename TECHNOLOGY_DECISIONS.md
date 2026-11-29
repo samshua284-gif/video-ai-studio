@@ -1900,3 +1900,104 @@ zero errors; CI assembleDebug + unit tests green.
 What only the owner's phone can prove: that Türkçe
 now sits visible in the transcription row and reads
 on one line in both translation rows.
+
+## TD-031 — Phase two: the Subtitles tool completed — editor, soft preview, libass burn-in (0.11.0, 2026-11-29)
+
+Phase two opened by the owner's explicit order on
+2026-11-29, the day the transcription-and-translation
+phase closed at 0.10.5: dashboard slot 6 stops being a
+milestone-status screen and becomes the real Subtitles
+tool — pick a video, pick subtitles, edit their text,
+preview them over the picture, style them minimally, and
+burn them into the video. One tool, completed whole;
+nothing beyond it was touched.
+
+ENGINE. No new engine was adopted. The burn runs on the
+FFmpegKit full-gpl 6.0-2 the app already ships (TD-001),
+whose libavfilter carries libass and the `subtitles`
+filter — verified from the actual AAR bytes in deps/raw,
+not from the variant's marketing: the arm64-v8a
+libavfilter.so contains the libass sources' strings
+(ass_cache.c, ass_rasterizer.c, "Could not initialize
+libass renderer."), fontconfig, and the registered
+filter name; the armeabi-v7a libavfilter_neon.so carries
+the same. drawtext was not used: it has no subtitle
+timing model and no Arabic shaping story of its own.
+
+FONT. The project shipped no fonts, and device fonts are
+not a foundation to build Arabic rendering on, so the
+app now bundles Noto Naskh Arabic Regular (Google,
+SIL OFL 1.1; copyright file beside it in assets/fonts/)
+as a base64 asset — the gtcrn.onnx.b64 precedent — decoded
+to filesDir/fonts/ on first use and passed to the filter
+as fontsdir with FontName "Noto Naskh Arabic".
+
+ARABIC PROOF (before any app code was written; evidence
+in ~/workspace/vas-host-test/mt110/PROOF.md with the
+extracted frames). On the host's libass (ffmpeg 8.1.2),
+the exact command shape the app issues burned a 3-cue
+Arabic SRT into a 12 s sample clip, twice: white/medium/
+bottom/outline and gold/large/lower-third/box. Frame
+verdicts: cues render shaped, connected and RTL-correct;
+the digits cue ("الأرقام 123 …") places the Latin digits
+in their correct bidi position inside the sentence; both
+outputs are valid MP4s with their audio intact. The
+residual only the owner's phone can prove: FFmpegKit's
+FFmpeg 6.0 libass drawing the same filter, font and
+style string on his device.
+
+STYLE (media/SubtitleBurn.kt, pure and host-tested):
+three size steps map to libass FontSize 15/19/24 on the
+filter's 288-high stage; colours are ASS primary values
+for white, the app gold #FFC52F, and yellow; position is
+Alignment 2 with MarginV 25 (bottom) or 80 (lower
+third); the background box is BorderStyle 3 with a
+half-transparent black BackColour, off means
+BorderStyle 1 with a 1.5 outline and shadow. Filtergraph
+paths are escaped (backslash, colon, quote — in that
+order) by a tested pure function.
+
+RE-ENCODE. A burn changes the picture, so it re-encodes
+at the house video settings — libx264 veryfast, CRF 20
+(the trim tool's), audio AAC 160k — resolution untouched,
+MediaCommands.burnSubtitles beside the other builders,
+its argument order pinned by test (the 2026-11-25
+compress lesson: an option before the input becomes the
+input).
+
+FLOW. Sources: the latest transcription and latest
+translation results (the services' Done states), saved
+TRANSCRIPT/TRANSLATION Projects read back through their
+locators, or an imported SRT file (SrtParser, as in the
+translation tool). Editing is cue TEXT only, on a working
+copy; timing stays owned by the correction stations
+(TD-028) and is not duplicated here, and the source SRT
+is never overwritten — the burn reads a snapshot the
+screen writes to the cache. The preview is soft:
+VideoView (0.10.4 binding discipline) with the current
+cue drawn as a Compose overlay in the chosen style,
+labelled in the UI as approximate. The burn itself runs
+in SubtitleService (notifications 61/62), a foreground
+service mirroring TranscribeService: progress percent
+from the engine's processed time, a cancel that registers
+instantly, a wake lock for long films. Its output lands
+in the exports directory; publishing into the Studio
+gallery and registering the new ProjectKind.SUBTITLED
+happen only when the owner presses Save on the result
+card (the manual-save rule, TD-018/TD-022), with the
+document picker as fallback, exactly as in MediaTools.
+
+VERIFICATION. Sandbox burn proof above; full local
+type-check of all 47 sources, zero errors (only the four
+pre-existing deprecation warnings); host harness 34/34
+(the JUnit twins of SubtitleBurnTest: both proven
+force_style strings byte-for-byte, escaping, command
+order, cueAt boundaries, the Arabic buildSrt→SrtParser
+round-trip); aapt2 compiles both strings files; parity
+253/253 (37 new strings, m6_ + proj_kind_subtitled, in
+both languages); CI run #75 SUCCESS (assembleDebug +
+testDebugUnitTest), artifact "apk" 1,412.7 MB; push
+read back from main (versionCode 58, the new tool file
+present). What only the owner's phone can prove: the
+burn itself on his hardware, and the subtitled film
+playing from his Studio gallery.
