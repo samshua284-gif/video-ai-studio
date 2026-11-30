@@ -123,6 +123,11 @@ fun TranslateToolScreen(state: StudioState, onBack: () -> Unit) {
     // station's hear-the-cue) may know it. An imported or
     // merged SRT has no media.
     var sourceFromAsr by remember { mutableStateOf(false) }
+    // 0.11.3 (TD-034): the exact Done instance the working
+    // source was adopted from, so a NEWER Done arriving in
+    // TranscribeService.state is recognised as a different
+    // transcription, not the same one re-emitted.
+    var adoptedAsr by remember { mutableStateOf<TranscribeJobState.Done?>(null) }
     // 0.10.1 (TD-026): the translation correction station's
     // session state, mirroring the transcription station's.
     var correcting by remember { mutableStateOf(false) }
@@ -150,11 +155,29 @@ fun TranslateToolScreen(state: StudioState, onBack: () -> Unit) {
         if (doneState != null) editedText = SubtitleFormat.buildTxt(doneState.segments)
     }
     val lastAsr = asrJob as? TranscribeJobState.Done
+    // 0.11.3 (TD-034): while the working source IS the latest
+    // transcription, it follows the latest transcription. The
+    // holder is TranscribeService.state, a StateFlow the
+    // service replaces at every finish (a fresh job at
+    // TranscribeService.kt's finish(Done), a correction save
+    // via applyCorrectedSegments, a draft restore via
+    // restoreFromDraft) — but until this fix the adopt below
+    // ran only while NO source was set, so the tool pinned
+    // the Done it first composed over (in the owner's report
+    // an older, draft-restored result) and a transcription
+    // finished afterwards never replaced it. Now a new Done
+    // re-adopts when the current source is that adopted
+    // transcription; a source the owner picked himself (an
+    // imported SRT, merged parts) is never overridden.
     LaunchedEffect(lastAsr) {
-        if (lastAsr != null && sourceSegments == null && lastAsr.segments.isNotEmpty()) {
+        if (lastAsr != null && lastAsr.segments.isNotEmpty() &&
+            (sourceSegments == null || (sourceFromAsr && adoptedAsr !== lastAsr))
+        ) {
             sourceSegments = lastAsr.segments
             sourceName = lastAsr.inputName
+            sourceNote = "asr"
             sourceFromAsr = true
+            adoptedAsr = lastAsr
         }
     }
 
@@ -392,16 +415,35 @@ fun TranslateToolScreen(state: StudioState, onBack: () -> Unit) {
                 sourceName = lastAsr.inputName
                 sourceNote = "asr"
                 sourceFromAsr = true
-            }) { Text(stringResource(R.string.m5_source_last, lastAsr.segments.size)) }
+                adoptedAsr = lastAsr
+            }) {
+                // 0.11.3 (TD-034): the choice names the file
+                // it will take and counts its lines as lines
+                // — until now it showed a bare count labelled
+                // "parts", so the owner could not see WHICH
+                // transcription was the latest.
+                Text(
+                    stringResource(
+                        R.string.m5_source_last, lastAsr.inputName, lastAsr.segments.size
+                    )
+                )
+            }
         }
         OutlinedButton(
             onClick = { pickerMode = 0; srtPicker.launch(arrayOf("*/*")) },
             modifier = Modifier.fillMaxWidth()
         ) { Text(stringResource(R.string.m5_import_srt)) }
         if (sourceSegments != null) {
+            // 0.11.3 (TD-034): the chosen source states its
+            // identity plainly before the job starts — file
+            // name, line count, part count — as the Subtitles
+            // tool already did (m6_source_info). A plain
+            // transcription or an imported SRT is one part;
+            // a merged source counts its merge parts.
             Text(
                 stringResource(
-                    R.string.m5_source_file, sourceName, sourceSegments!!.size
+                    R.string.m5_source_identity, sourceName, sourceSegments!!.size,
+                    if (sourceNote == "merged") mergeParts.size else 1
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

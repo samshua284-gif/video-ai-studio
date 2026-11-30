@@ -155,9 +155,9 @@
     <string name="m4_howto_3">Press Start transcription. The work runs in the background with a notification — the screen may sleep and the app may be closed; the notification shows the progress and the completion.</string>
     <string name="m4_howto_4">When it finishes, save the result yourself with the two export buttons (TXT and SRT), wherever you choose.</string>
     <string name="m4_howto_5">To translate the result, open the Translation tool — it takes this transcription directly.</string>
-    <string name="m5_source_last">From the latest transcription (%1$d parts)</string>
+    <string name="m5_source_last">From the latest transcription: %1$s (%2$d lines)</string>
     <string name="m5_import_srt">Import an SRT file</string>
-    <string name="m5_source_file">From file: %1$s (%2$d parts)</string>
+    <string name="m5_source_identity">From file: %1$s (%2$d lines, %3$d parts)</string>
     <string name="m5_merge_title">Merge SRT parts (for a film split into parts)</string>
     <string name="m5_merge_add">Add a part</string>
     <string name="m5_merge_part">Part %1$d: %2$s (%3$d lines)</string>

@@ -1,6 +1,8 @@
 package com.hilalsameer.videoaistudio.ui
 
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,10 +38,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.hilalsameer.videoaistudio.R
 import kotlinx.coroutines.delay
@@ -90,6 +94,14 @@ import java.io.File
  *   are restored the moment the dialog leaves. And the
  *   screen stays awake while the film plays
  *   ([KeepScreenOnWhile]), here and in every preview.
+ * - 0.11.3 (TD-034): full screen now FILLS the screen —
+ *   gold slivers of the themed UI behind showed at both
+ *   edges of the owner's screenshot. The dialog window is
+ *   full-bleed (decor not fitted to system windows,
+ *   match-parent layout, cutout area used) over an opaque
+ *   black window background, and the full-screen surface
+ *   crops to cover (RESIZE_MODE_ZOOM, black shutter). The
+ *   inline view keeps its fit.
  */
 
 @Composable
@@ -221,6 +233,34 @@ fun ComparePlayer(file: File, playSignal: Int) {
             val view = LocalView.current
             DisposableEffect(view) {
                 val window = (view.parent as? DialogWindowProvider)?.window
+                if (window != null) {
+                    // 0.11.3 (TD-034): full-bleed — in the
+                    // owner's screenshot gold slivers of the
+                    // themed UI behind showed at both edges:
+                    // the dialog window stopped at the system
+                    // bars' insets and its own background let
+                    // the activity through. The window now
+                    // spans the whole display (decor does not
+                    // fit system windows, layout is match-
+                    // parent, the landscape cutout area is
+                    // used) and its background is opaque
+                    // black, so nothing behind it can ever
+                    // peek through. The window dies with the
+                    // dialog, so none of this needs restoring.
+                    WindowCompat.setDecorFitsSystemWindows(window, false)
+                    window.setLayout(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT
+                    )
+                    window.setBackgroundDrawable(
+                        ColorDrawable(android.graphics.Color.BLACK)
+                    )
+                    window.attributes = window.attributes.apply {
+                        layoutInDisplayCutoutMode =
+                            WindowManager.LayoutParams
+                                .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
                 val controller = window?.let {
                     WindowInsetsControllerCompat(it, view)
                 }
@@ -233,7 +273,22 @@ fun ComparePlayer(file: File, playSignal: Int) {
             Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                 AndroidView(
                     factory = { ctx ->
-                        PlayerView(ctx).apply { this.player = player; useController = false }
+                        PlayerView(ctx).apply {
+                            this.player = player
+                            useController = false
+                            // 0.11.3 (TD-034): full screen
+                            // FILLS — the picture crops to
+                            // cover the whole display instead
+                            // of letterboxing inside it, and
+                            // the shutter behind it is black.
+                            // The inline view below keeps the
+                            // default fit.
+                            resizeMode =
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            setShutterBackgroundColor(
+                                android.graphics.Color.BLACK
+                            )
+                        }
                     },
                     modifier = Modifier.fillMaxSize()
                 )

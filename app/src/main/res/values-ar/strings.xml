@@ -155,9 +155,9 @@
     <string name="m4_howto_3">اضغط «بدء التفريغ». العمل يجري في الخلفية مع إشعار — الشاشة قد تنام والتطبيق قد يُغلق؛ الإشعار يُظهر التقدّم والاكتمال.</string>
     <string name="m4_howto_4">عند الانتهاء، احفظ النتيجة بنفسك بزرّي التصدير (TXT وSRT) في المكان الذي تختاره.</string>
     <string name="m4_howto_5">لترجمة النتيجة افتح أداة الترجمة — تأخذ هذا التفريغ مباشرة.</string>
-    <string name="m5_source_last">من آخر تفريغ (%1$d جزءًا)</string>
+    <string name="m5_source_last">من آخر تفريغ: %1$s (%2$d سطرًا)</string>
     <string name="m5_import_srt">استيراد ملف SRT</string>
-    <string name="m5_source_file">من ملف: %1$s (%2$d جزءًا)</string>
+    <string name="m5_source_identity">من ملف: %1$s (%2$d سطرًا، %3$d أجزاء)</string>
     <string name="m5_merge_title">دمج أجزاء SRT (لفيلم مقسّم إلى أجزاء)</string>
     <string name="m5_merge_add">إضافة جزء</string>
     <string name="m5_merge_part">الجزء %1$d: %2$s (%3$d سطرًا)</string>

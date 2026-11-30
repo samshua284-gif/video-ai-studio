@@ -2179,3 +2179,87 @@ only the owner's phone can prove: the three refinements
 in his hands — the phone's bars gone in full-screen,
 a preview staying lit to the end of the film, and the
 little bar appearing inside the picture at his tap.
+
+## TD-034 — 0.11.2 field notes: the Translate tool follows the latest transcription, full screen fills the screen (0.11.3, 2026-11-30)
+
+Mid-field-test on 0.11.2 the owner sent two simple
+notes. This release implements those two, nothing else.
+
+1) THE TRANSLATE TOOL SHOWS — AND USES — THE LATEST
+TRANSCRIPTION. His Translate screenshot named an older
+file (167414.mp4) as its source while that morning's
+transcription was of 219629.mp4. Root cause, proven
+from the code: the holder is TranscribeService.state,
+the companion MutableStateFlow the service replaces at
+every finish (a fresh job's finish(Done), a correction
+save via applyCorrectedSegments, a draft restore via
+restoreFromDraft) — the holder itself was never stale.
+The read site was: TranslateToolScreen's auto-adopt
+LaunchedEffect(lastAsr) fired on every new Done but
+adopted only while sourceSegments == null, so the tool
+pinned the Done it first composed over — in his case
+the older, draft-restored result — and a transcription
+finished afterwards never replaced it, though the flow
+had long moved on. Two fixes in TranslateTool.kt:
+(a) freshness — the tool now remembers the exact Done
+instance it adopted (adoptedAsr) and re-adopts whenever
+a NEW Done arrives while the working source is that
+adopted transcription; a source the owner picked
+himself (an imported SRT, merged parts) is never
+overridden, and the manual latest-transcription button
+records its adoption too. (b) visibility — the source
+states its identity plainly before the job starts, as
+the Subtitles tool already did (m6_source_info): the
+latest-transcription choice now names its file and
+counts its lines as lines (m5_source_last takes the
+input name and the cue count; until now it showed a
+bare count labelled "parts"), and the chosen-source
+line (new m5_source_identity, replacing m5_source_file)
+shows file name, line count and part count — one part
+for a plain transcription or an imported SRT, the
+merge-part count for a merged source. What gets
+translated and the TD-009 merge flow are untouched.
+
+2) FULL SCREEN FILLS THE SCREEN. Previewing the burned
+film full-screen showed gold slivers at both edges —
+the themed UI behind peeking past a dialog that did
+not span the display. Three layers, all in
+ComparePlayer's full-screen dialog, none touching the
+inline view: (i) the dialog window is full-bleed —
+WindowCompat.setDecorFitsSystemWindows(false),
+match-parent layout, LAYOUT_IN_DISPLAY_CUTOUT_MODE_
+SHORT_EDGES — set in the same DisposableEffect that
+hides the system bars, so the window spans the whole
+display under the hidden bars; (ii) the full-screen
+PlayerView crops to cover (AspectRatioFrameLayout.
+RESIZE_MODE_ZOOM) instead of letterboxing; (iii) the
+backdrop is pure black at every level — the dialog
+window's own background is an opaque black
+ColorDrawable and the surface shutter is black, over
+the already-black content box — so no aspect
+difference can ever show the UI behind. The inline
+preview keeps its fit behaviour.
+
+VERIFICATION. Full local type-check of all 49 sources
+(48 Kotlin + the regenerated R.java), zero errors —
+only the four pre-existing deprecation warnings
+(MainActivity icons, MtEngine file-URL flags), the
+same baseline as 0.11.2. aapt2 compiles and links both
+strings files; parity 254/254 (m5_source_last rewritten
+in place, m5_source_file replaced by m5_source_identity
+in both locales — the count never moved), and the
+regenerated R.java carries m5_source_identity and no
+m5_source_file. No INTERNET permission in the manifest
+(the only match is the comment stating its absence).
+No host harness this time: neither fix extracts pure
+logic — Fix A is Compose state/effect wiring at the
+read site, Fix B is window and view configuration —
+so there was nothing pure to host-test; SeekMath and
+ControlsVisibility are untouched and their shipped
+unit tests ride the CI suite as before. CI run and
+push read-back are recorded in the sync record entry
+for 0.11.3. What only the owner's phone can prove: in
+Translate, a transcription finished after the tool was
+opened names itself as the source with its line count;
+and the burned film full-screen covers edge to edge
+with no gold at the sides.
