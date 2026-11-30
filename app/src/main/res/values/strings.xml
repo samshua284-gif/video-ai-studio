@@ -256,6 +256,13 @@
     <string name="m6_preview_note">The preview is approximate; the burned video is the final result</string>
     <string name="m6_burn">Burn the subtitles</string>
     <string name="m6_burning">Burning… %1$d%%</string>
+    <string name="m6_sync_title">Automatic sync before burning</string>
+    <string name="m6_sync_on">On — listen to the film and correct the timing first</string>
+    <string name="m6_sync_off">Off</string>
+    <string name="m6_sync_listening">Listening to the film for sync…</string>
+    <string name="m6_sync_applied">Auto-sync: found a %1$s s difference — corrected before burning</string>
+    <string name="m6_sync_failed">Auto-sync: no confident match — burned with the original timing</string>
+    <string name="m6_notif_sync">Listening to the film for automatic sync</string>
     <string name="m6_done">Burning complete</string>
     <string name="m6_failed">Burning failed</string>
 </resources>

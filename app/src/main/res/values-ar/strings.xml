@@ -256,6 +256,13 @@
     <string name="m6_preview_note">المعاينة تقريبية؛ الفيديو المحروق هو النتيجة النهائية</string>
     <string name="m6_burn">حرق الترجمات</string>
     <string name="m6_burning">جارٍ الحرق… %1$d%%</string>
+    <string name="m6_sync_title">مزامنة تلقائية قبل الحرق</string>
+    <string name="m6_sync_on">تشغيل — استمع للفيلم وصحّح التوقيت أولًا</string>
+    <string name="m6_sync_off">إيقاف</string>
+    <string name="m6_sync_listening">يستمع للفيلم للمزامنة…</string>
+    <string name="m6_sync_applied">المزامنة التلقائية: وُجد فرق %1$s ث — صُحّح قبل الحرق</string>
+    <string name="m6_sync_failed">المزامنة التلقائية: تعذّرت مطابقة واثقة — حُرق بالتوقيت الأصلي</string>
+    <string name="m6_notif_sync">يستمع للفيلم للمزامنة التلقائية</string>
     <string name="m6_done">اكتمل الحرق</string>
     <string name="m6_failed">فشل الحرق</string>
 </resources>

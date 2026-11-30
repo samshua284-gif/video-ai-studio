@@ -68,6 +68,7 @@ import com.hilalsameer.videoaistudio.data.formatDuration
 import com.hilalsameer.videoaistudio.data.formatSize
 import com.hilalsameer.videoaistudio.data.inspectVideo
 import com.hilalsameer.videoaistudio.media.AsrSegment
+import com.hilalsameer.videoaistudio.media.AutoSync
 import com.hilalsameer.videoaistudio.media.BurnColour
 import com.hilalsameer.videoaistudio.media.BurnStyle
 import com.hilalsameer.videoaistudio.media.DraftsRepository
@@ -139,6 +140,11 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
     var box by remember { mutableStateOf(false) }
     val style = BurnStyle(sizeStep, colour, lowerThird, box)
 
+    // 0.11.4 (TD-035): the auto-sync toggle — persisted in
+    // the work draft with the style, default off. Off, the
+    // burn is the pre-0.11.4 behaviour unchanged.
+    var autoSync by remember { mutableStateOf(false) }
+
     var savedToStudio by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<File?>(null) }
     var resultReport by remember { mutableStateOf<ValidationReport?>(null) }
@@ -148,6 +154,19 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
     LaunchedEffect(doneJob) {
         resultReport = null
         if (doneJob != null) {
+            // 0.11.4 (TD-035): a burn whose auto-sync applied
+            // hands the corrected cues back — they become the
+            // working copy, so the preview overlay and the
+            // work draft carry the corrected timings and a
+            // later re-burn re-measures ≈0 instead of
+            // compounding the shift.
+            val sync = doneJob.sync
+            if (sync != null && sync.applied &&
+                sync.shifted.isNotEmpty() && sync.shifted != cues.toList()
+            ) {
+                cues.clear()
+                cues.addAll(sync.shifted)
+            }
             resultReport = withContext(Dispatchers.IO) {
                 validateExport(doneJob.outputFile)
             }
@@ -206,6 +225,7 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
             }
             lowerThird = draft.lowerThird
             box = draft.box
+            autoSync = draft.autoSync
         }
         restoreDone = true
     }
@@ -220,7 +240,7 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
     val cuesSnapshot = cues.toList()
     LaunchedEffect(
         cuesSnapshot, sourceName, sourceKind,
-        sizeStep, colour, lowerThird, box, state.currentUri
+        sizeStep, colour, lowerThird, box, autoSync, state.currentUri
     ) {
         if (!restoreDone || cuesSnapshot.isEmpty()) return@LaunchedEffect
         delay(600)
@@ -240,7 +260,8 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
                     colour = colour.name,
                     lowerThird = lowerThird,
                     box = box,
-                    savedAt = System.currentTimeMillis()
+                    savedAt = System.currentTimeMillis(),
+                    autoSync = autoSync
                 )
             )
         }
@@ -437,6 +458,7 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
         }
         val snapshot = cues.toList()
         val burnStyle = style
+        val syncOn = autoSync
         scope.launch {
             val srtFile = withContext(Dispatchers.IO) {
                 val dir = File(context.cacheDir, "burn").apply { mkdirs() }
@@ -446,7 +468,7 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
             }
             SubtitleService.start(
                 context, uri.toString(), info.name, info.durationMs,
-                srtFile.absolutePath, burnStyle
+                srtFile.absolutePath, burnStyle, syncOn
             )
         }
     }
@@ -646,6 +668,17 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
             SubRadioRow(stringResource(R.string.m6_box_off), !box) { box = false }
         }
 
+        // ---- Auto-sync (0.11.4, TD-035) ----
+        item {
+            Text(
+                stringResource(R.string.m6_sync_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            SubRadioRow(stringResource(R.string.m6_sync_on), autoSync) { autoSync = true }
+            SubRadioRow(stringResource(R.string.m6_sync_off), !autoSync) { autoSync = false }
+        }
+
         // ---- Burn + result ----
         item {
             when (val j = job) {
@@ -653,6 +686,23 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
                     Row {
                         CircularProgressIndicator()
                         Text("  " + stringResource(R.string.m2_preparing))
+                    }
+                }
+                is SubtitleJobState.SyncListening -> {
+                    if (j.total > 0) {
+                        LinearProgressIndicator(
+                            progress = { j.done.toFloat() / j.total },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    Text(
+                        stringResource(R.string.m6_sync_listening),
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    TextButton(onClick = { SubtitleService.cancel(context) }) {
+                        Text(stringResource(R.string.m2_cancel))
                     }
                 }
                 is SubtitleJobState.Running -> {
@@ -702,6 +752,26 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
+                            // 0.11.4 (TD-035): the sync outcome
+                            // in words — the measured correction
+                            // or the honest failure — the same
+                            // truth the final notification carries.
+                            val sync = j.sync
+                            if (sync != null) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = if (sync.applied) {
+                                        stringResource(
+                                            R.string.m6_sync_applied,
+                                            AutoSync.formatShift(sync.shiftMs)
+                                        )
+                                    } else {
+                                        stringResource(R.string.m6_sync_failed)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             if (report != null) {
                                 Spacer(Modifier.height(8.dp))
                                 SubResultRow(

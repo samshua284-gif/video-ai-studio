@@ -2263,3 +2263,128 @@ Translate, a transcription finished after the tool was
 opened names itself as the source with its line count;
 and the burned film full-screen covers edge to edge
 with no gold at the sides.
+
+## TD-035 — Automatic subtitle synchronisation inside the burn (0.11.4, 2026-11-30)
+
+The owner's order, in his words: the synchronisation
+must be automatic and live INSIDE the burn press — the
+app listens to the film itself, and fixes the timing
+difference (or reports that it cannot) as part of the
+burn. Built exactly to that scope: no manual-offset
+control (he did not ask for one this round), no word
+rewriting, no drift/stretch correction.
+
+THE TOGGLE. The Subtitles tool gains «مزامنة تلقائية
+قبل الحرق» (auto-sync before burn), default OFF,
+persisted in the work draft with the style
+(SubtitlesDraft.autoSync; drafts written before 0.11.4
+read as off). With the toggle off, the burn path is
+the pre-0.11.4 behaviour unchanged — the service skips
+phase 1 entirely.
+
+THE TWO PHASES. SubtitleService runs one job: phase 1
+(listenForSync) extracts the film's audio with the
+existing extractWav16k command, loads the app's
+existing AsrEngine — the same VAD + whisper-medium
+pipeline, the same DecodeCoordinator discipline, no
+second recognizer lifecycle — with the Transcribe
+tool's stored speech-language preference (automatic
+included; an unknown stored code falls back to
+automatic, the TD-029 rule), transcribes, and
+resegments the hearing into sentence cues exactly as
+a transcription result is built. Phase 2 aligns and
+burns. Progress and instant cancel span both phases:
+phase 1 reports the ASR chunk counter (SyncListening
+state, the TD-022 born-with-the-plan discipline), the
+burn reports its fraction as before, and the one wake
+lock covers the job. An extraction failure is the
+JOB's failure (a film whose audio cannot be extracted
+cannot be burned either); a sync failure never is.
+
+THE ALIGNER. New pure module media/AutoSync.kt (no
+Android imports). Texts are normalized for comparison
+only — case folded, punctuation dropped, Arabic
+written forms unified (diacritics/tatweel stripped,
+alef variants to bare alef, maksura to ya, ta marbuta
+to ha, hamza carriers to their base letters) — and
+scored by Dice similarity over token multisets.
+Matching is order-respecting: a reference segment may
+only anchor a cue at or after the previous cue's
+anchor, within a ±30 s search window. Each strong
+match (Dice ≥ 0.45) contributes one shift sample
+(reference start − cue start); the consensus is the
+MEDIAN; a sample agrees when it lands within ±0.5 s
+of the median (the window sized to the engine's
+measured timing error, mt097: mean 0.26 s, max
+0.65 s). The shift is applied only when at least 3
+cues agree AND the agreeing cues are at least 60% of
+all cues. Otherwise nothing is applied and the burn
+proceeds with the original timing. One constant shift
+only: a drifted file's samples disagree by
+construction and fall into the honest failure. Words
+are never touched — the shifted cues carry the input
+texts byte-identical; timings only, starts clamped
+at zero with a 0.1 s minimum duration.
+
+VISIBILITY. The Done state carries the AutoSync
+result. The result card and the final notification
+say the same truth in words: applied — «المزامنة
+التلقائية: وُجد فرق +2.3 ث — صُحّح قبل الحرق» (the
+real measured value, sign and one decimal, from
+AutoSync.formatShift); not applied — «المزامنة
+التلقائية: تعذّرت مطابقة واثقة — حُرق بالتوقيت
+الأصلي». When a shift was applied, the screen adopts
+the corrected cues as its working copy, so the
+preview overlay and the work draft carry the
+corrected timings and a later re-burn re-measures
+≈ 0 instead of compounding (proven in the harness).
+
+PROOF (harness mt114, on the shipped AutoSync.kt).
+Synthetic: a 14-cue file against a corrupted
+reference (timing jitter ±0.3 s, ~10% word
+substitutions, ~5% dropouts, 2 segments missing, one
+pair merged) — planted +2.5 s late recovered as
+−2.314 s, planted −1.2 s early as +1.386 s, planted
+0 as +0.186 s (every error ≤ 0.19 s, inside the
+±0.35 s bar; the residual is the reference's own
+jitter, which is the disclosed ±0.3 s precision); an
+Arabic file against the Arabic hearing recovered
+−1.801 s against the −1.8 s plant with 8/8 agreeing;
+a different-language file and a shuffled-edit file
+both ended at low confidence with zero shift applied;
+empty reference and empty cues are safe no-ops; the
+corrected file re-measures at exactly 0.
+Real-ear end-to-end: ten piper sentences (lessac +
+ryan) assembled with measured onsets as ground truth,
+the SRT planted +2.0 s late; the app's pipeline
+replicated step-for-step on the host JVM (silero VAD
+with AsrEngine's exact configuration, shipped
+SpeechChunks, whisper-medium decode with
+buildConfig's exact configuration, shipped
+resegment) heard all ten sentences — with real ASR
+errors in the reference ("harbor" for "harbour",
+"lake house" for "lighthouse") — and AutoSync
+recovered −2024 ms against the −2000 ms plant:
+an error of 0.024 s, 10/10 matched, 10/10 agreeing.
+
+VERIFICATION. Full local type-check of all 50
+sources (49 Kotlin + the regenerated R.java), zero
+errors — only the four pre-existing deprecation
+warnings, the same baseline as 0.11.3. Host harness
+mt114: the synthetic suite ALL PASS and the real-ear
+run PASS (above). The shipped JUnit twin
+AutoSyncTest (10 tests) plus the whole suite ran
+green on the host JVM BEFORE the push: OK (166
+tests) — the 0.11.1/#77 lesson applied. The draft
+codec's new field round-trips both ways (autoSync
+true survives; a pre-0.11.4 draft reads as off).
+aapt2 compiles and links both strings files; parity
+261/261 (seven new m6_sync_*/m6_notif_sync strings);
+the manifest declares no INTERNET permission (the
+only match is the comment stating its absence). CI
+run and push read-back are recorded in the sync
+record entry for 0.11.4. What only the owner's phone
+can prove: a knowingly-off SRT burned with the
+toggle on comes out aligned, the burn screen naming
+the found difference; and with the toggle off, burns
+exactly as before.

@@ -12,10 +12,15 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import com.hilalsameer.videoaistudio.media.AsrEngine
+import com.hilalsameer.videoaistudio.media.AutoSync
 import com.hilalsameer.videoaistudio.media.BurnColour
 import com.hilalsameer.videoaistudio.media.BurnStyle
 import com.hilalsameer.videoaistudio.media.MediaCommands
 import com.hilalsameer.videoaistudio.media.MediaEngine
+import com.hilalsameer.videoaistudio.media.SrtParser
+import com.hilalsameer.videoaistudio.media.SubtitleFormat
+import com.hilalsameer.videoaistudio.media.SubtitleSegmenter
 import com.hilalsameer.videoaistudio.media.ensureBurnFontDir
 import com.hilalsameer.videoaistudio.media.exportsDir
 import com.hilalsameer.videoaistudio.media.prepareInputFile
@@ -34,8 +39,27 @@ import kotlin.math.roundToInt
 sealed interface SubtitleJobState {
     data object Idle : SubtitleJobState
     data object Preparing : SubtitleJobState
+
+    /** Auto-sync phase 1 (0.11.4, TD-035): the service is
+     *  listening to the film — extracting its audio, loading
+     *  the speech engine, decoding speech chunks. [done] and
+     *  [total] are the ASR chunk counter, born with the plan
+     *  exactly as in transcription (TD-022); both are 0
+     *  before the plan exists (extraction, model load). */
+    data class SyncListening(val done: Int, val total: Int) : SubtitleJobState
     data class Running(val fraction: Float) : SubtitleJobState
-    data class Done(val outputFile: File, val inputName: String) : SubtitleJobState
+
+    /** [sync] is the auto-sync measurement when the toggle
+     *  was on for this job (applied or honestly not), null
+     *  when it was off — the off path is the pre-0.11.4
+     *  behaviour unchanged. When [AutoSync.Result.applied],
+     *  [AutoSync.Result.shifted] carries the corrected cues
+     *  for the screen to adopt as its working copy. */
+    data class Done(
+        val outputFile: File,
+        val inputName: String,
+        val sync: AutoSync.Result? = null
+    ) : SubtitleJobState
     data class Failed(val excerpt: String, val logTail: String) : SubtitleJobState
     data object Cancelling : SubtitleJobState
     data object Cancelled : SubtitleJobState
@@ -55,6 +79,13 @@ sealed interface SubtitleJobState {
  * owner presses Save on the result card (the standing
  * manual-save rule, TD-018/TD-022).
  *
+ * 0.11.4 (TD-035): with the owner's auto-sync toggle on, the
+ * job gains a phase 1 — the film is heard with the app's own
+ * ASR and the subtitle file's constant time error is
+ * measured and corrected before the burn (see [AutoSync]
+ * and [listenForSync]). The toggle off, the job is exactly
+ * the burn it was before.
+ *
  * Fully offline: no network traffic (the app declares no
  * INTERNET permission at all).
  */
@@ -65,6 +96,7 @@ class SubtitleService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private val cancelFlag = AtomicBoolean(false)
     private val engine = MediaEngine()
+    private var asr: AsrEngine? = null
     private var lastNotifMs = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -96,6 +128,7 @@ class SubtitleService : Service() {
                 val name = intent.getStringExtra(EXTRA_NAME) ?: "video"
                 val durationMs = intent.getLongExtra(EXTRA_DURATION_MS, 0L)
                 val srtPath = intent.getStringExtra(EXTRA_SRT_PATH) ?: return START_NOT_STICKY
+                val autoSync = intent.getBooleanExtra(EXTRA_AUTOSYNC, false)
                 val style = BurnStyle(
                     sizeStep = intent.getIntExtra(EXTRA_SIZE, 1),
                     colour = try {
@@ -113,7 +146,7 @@ class SubtitleService : Service() {
                 )
                 acquireWakeLock()
                 job = scope.launch {
-                    runBurn(Uri.parse(uriStr), name, durationMs, srtPath, style)
+                    runBurn(Uri.parse(uriStr), name, durationMs, srtPath, style, autoSync)
                 }
             }
         }
@@ -121,7 +154,8 @@ class SubtitleService : Service() {
     }
 
     private suspend fun runBurn(
-        uri: Uri, name: String, durationMs: Long, srtPath: String, style: BurnStyle
+        uri: Uri, name: String, durationMs: Long, srtPath: String,
+        style: BurnStyle, autoSync: Boolean
     ) {
         try {
             state.value = SubtitleJobState.Preparing
@@ -135,6 +169,27 @@ class SubtitleService : Service() {
                 finish(SubtitleJobState.Cancelled)
                 return
             }
+            // 0.11.4 (TD-035): phase 1 of the two-phase job —
+            // listen to the film and measure the subtitle
+            // file's constant time error against the hearing
+            // (AutoSync). With the toggle off this whole block
+            // is skipped and the burn below is the pre-0.11.4
+            // behaviour unchanged.
+            var syncResult: AutoSync.Result? = null
+            var burnSrtPath = srtPath
+            if (autoSync) {
+                val heard = listenForSync(input, srtPath) ?: return
+                syncResult = heard
+                if (heard.applied) {
+                    burnSrtPath = withContext(Dispatchers.IO) {
+                        val f = File(File(srtPath).parentFile, "burn_sync.srt")
+                        f.writeText(
+                            SubtitleFormat.buildSrt(heard.shifted), Charsets.UTF_8
+                        )
+                        f.absolutePath
+                    }
+                }
+            }
             val base = name.substringBeforeLast('.', name)
                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
             val outFile = File(exportsDir(this), base + "_subtitled.mp4")
@@ -142,7 +197,7 @@ class SubtitleService : Service() {
             val result = engine.run(
                 MediaCommands.burnSubtitles(
                     input.absolutePath, outFile.absolutePath,
-                    srtPath, fontsDir.absolutePath, style
+                    burnSrtPath, fontsDir.absolutePath, style
                 )
             ) { ms ->
                 val frac = if (durationMs > 0) {
@@ -156,7 +211,7 @@ class SubtitleService : Service() {
                 result.cancelled || cancelFlag.get() ->
                     finish(SubtitleJobState.Cancelled)
                 result.success ->
-                    finish(SubtitleJobState.Done(outFile, name))
+                    finish(SubtitleJobState.Done(outFile, name, syncResult))
                 else -> finish(
                     SubtitleJobState.Failed(
                         MediaCommands.errorExcerpt(result.output),
@@ -169,12 +224,105 @@ class SubtitleService : Service() {
         }
     }
 
+    /**
+     * Phase 1 of the auto-sync job (0.11.4, TD-035): extract
+     * the film's audio, hear it with the app's existing
+     * listening machinery — the same VAD + Whisper path, the
+     * same [AsrEngine] and its decode-coordinator discipline,
+     * no second engine — and measure the subtitle file
+     * against the hearing with [AutoSync]. The speech
+     * language is the Transcribe tool's stored preference,
+     * automatic detection included; an unknown stored code
+     * falls back to automatic, exactly as the tool itself
+     * treats one (TD-029).
+     *
+     * Returns the measurement, or null when the job has
+     * already been finished inside (cancelled, or the audio
+     * extraction failed — a film whose audio cannot be
+     * extracted cannot be burned either, so that failure is
+     * the job's failure, not the sync's).
+     */
+    private suspend fun listenForSync(input: File, srtPath: String): AutoSync.Result? {
+        state.value = SubtitleJobState.SyncListening(0, 0)
+        updateNotificationForce(getString(R.string.m6_notif_sync))
+        val wav = File(cacheDir, "sync_in.wav")
+        val extract = engine.run(
+            MediaCommands.extractWav16k(input.absolutePath, wav.absolutePath)
+        ) { }
+        if (extract.cancelled || cancelFlag.get()) {
+            finish(SubtitleJobState.Cancelled)
+            return null
+        }
+        if (!extract.success) {
+            finish(
+                SubtitleJobState.Failed(
+                    MediaCommands.errorExcerpt(extract.output),
+                    extract.output.takeLast(600)
+                )
+            )
+            return null
+        }
+        val lang = getSharedPreferences(STUDIO_PREFS, MODE_PRIVATE)
+            .getString(KEY_ASR_LANG, "")?.takeIf {
+                it in setOf("", "ar", "en", "hi", "tr")
+            } ?: ""
+        val engineAsr = asr ?: AsrEngine(applicationContext).also { asr = it }
+        val ready = engineAsr.prepare(lang) { cancelFlag.get() }
+        if (!ready || cancelFlag.get()) {
+            finish(SubtitleJobState.Cancelled)
+            return null
+        }
+        val heard = engineAsr.transcribe(
+            wav, lang,
+            { done, total ->
+                state.value = SubtitleJobState.SyncListening(done, total)
+                acquireWakeLock()
+                if (total > 0) {
+                    val pct = done * 100 / total
+                    updateNotification(getString(R.string.m6_notif_sync), pct)
+                }
+            },
+            { cancelFlag.get() }
+        )
+        if (cancelFlag.get()) {
+            finish(SubtitleJobState.Cancelled)
+            return null
+        }
+        // The reference is built exactly as a transcription
+        // result is built (TD-016 pipeline): window segments
+        // resegmented into sentence cues before anything
+        // downstream sees them.
+        val reference = SubtitleSegmenter.resegment(heard)
+        val cues = withContext(Dispatchers.IO) {
+            try {
+                SrtParser.parse(File(srtPath).readText(Charsets.UTF_8))
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+        return AutoSync.align(cues, reference)
+    }
+
     private fun finish(terminal: SubtitleJobState) {
         state.value = terminal
         releaseWakeLock()
         when (terminal) {
             is SubtitleJobState.Done -> postFinalNotification(
-                getString(R.string.m6_notif_done),
+                // 0.11.4 (TD-035): the final notification
+                // mirrors the sync truth the result card
+                // shows — the measured correction, the honest
+                // failure, or the plain done of a sync-off job.
+                when (val sync = terminal.sync) {
+                    null -> getString(R.string.m6_notif_done)
+                    else -> if (sync.applied) {
+                        getString(
+                            R.string.m6_sync_applied,
+                            AutoSync.formatShift(sync.shiftMs)
+                        )
+                    } else {
+                        getString(R.string.m6_sync_failed)
+                    }
+                },
                 android.R.drawable.stat_sys_download_done
             )
             is SubtitleJobState.Failed -> postFinalNotification(
@@ -268,6 +416,7 @@ class SubtitleService : Service() {
         engine.cancel()
         job?.cancel()
         releaseWakeLock()
+        try { asr?.release() } catch (e: Exception) { }
         super.onDestroy()
     }
 
@@ -282,6 +431,7 @@ class SubtitleService : Service() {
         private const val EXTRA_NAME = "name"
         private const val EXTRA_DURATION_MS = "durationMs"
         private const val EXTRA_SRT_PATH = "srtPath"
+        private const val EXTRA_AUTOSYNC = "autoSync"
         private const val EXTRA_SIZE = "sizeStep"
         private const val EXTRA_COLOUR = "colour"
         private const val EXTRA_LOWER_THIRD = "lowerThird"
@@ -292,7 +442,7 @@ class SubtitleService : Service() {
 
         fun start(
             context: Context, uri: String, name: String, durationMs: Long,
-            srtPath: String, style: BurnStyle
+            srtPath: String, style: BurnStyle, autoSync: Boolean = false
         ) {
             val intent = Intent(context, SubtitleService::class.java).apply {
                 action = ACTION_START
@@ -300,6 +450,7 @@ class SubtitleService : Service() {
                 putExtra(EXTRA_NAME, name)
                 putExtra(EXTRA_DURATION_MS, durationMs)
                 putExtra(EXTRA_SRT_PATH, srtPath)
+                putExtra(EXTRA_AUTOSYNC, autoSync)
                 putExtra(EXTRA_SIZE, style.sizeStep)
                 putExtra(EXTRA_COLOUR, style.colour.name)
                 putExtra(EXTRA_LOWER_THIRD, style.lowerThird)

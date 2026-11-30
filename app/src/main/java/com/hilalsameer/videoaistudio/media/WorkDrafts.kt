@@ -65,7 +65,11 @@ data class SubtitlesDraft(
     val colour: String,
     val lowerThird: Boolean,
     val box: Boolean,
-    val savedAt: Long
+    val savedAt: Long,
+    /** 0.11.4 (TD-035): the auto-sync toggle, persisted
+     *  with the style it belongs to. Absent in drafts
+     *  written before 0.11.4 — read as off. */
+    val autoSync: Boolean = false
 )
 
 data class TranslationDraft(
@@ -185,6 +189,7 @@ object WorkDrafts {
         field(sb, "colour", d.colour)
         sb.append(",\"lowerThird\":").append(d.lowerThird)
         sb.append(",\"box\":").append(d.box)
+        sb.append(",\"autoSync\":").append(d.autoSync)
         sb.append(",\"savedAt\":").append(d.savedAt)
         sb.append(",\"segments\":")
         appendSegments(sb, d.segments)
@@ -207,7 +212,8 @@ object WorkDrafts {
             colour = root["colour"] as? String ?: "WHITE",
             lowerThird = root["lowerThird"] as? Boolean ?: false,
             box = root["box"] as? Boolean ?: false,
-            savedAt = (root["savedAt"] as? Number)?.toLong() ?: 0L
+            savedAt = (root["savedAt"] as? Number)?.toLong() ?: 0L,
+            autoSync = root["autoSync"] as? Boolean ?: false
         )
     }
 
