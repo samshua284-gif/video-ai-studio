@@ -235,6 +235,7 @@
     <string name="m6_source_none">No subtitles chosen yet — pick a source above</string>
     <string name="m6_source_info">%1$s · %2$d lines</string>
     <string name="m6_import_error">This file could not be read as SRT subtitles</string>
+    <string name="m6_draft_video_gone">The video of your last subtitles session could not be found. Import it again — your subtitle lines are kept.</string>
     <string name="m6_no_projects">No saved transcription or translation projects yet</string>
     <string name="m6_style_title">Style</string>
     <string name="m6_size">Text size</string>

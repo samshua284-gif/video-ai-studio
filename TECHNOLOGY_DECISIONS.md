@@ -2001,3 +2001,99 @@ read back from main (versionCode 58, the new tool file
 present). What only the owner's phone can prove: the
 burn itself on his hardware, and the subtitled film
 playing from his Studio gallery.
+
+## TD-032 — 0.11.0 field fixes: preview seek bars, the Subtitles work draft, auto-hiding full-screen controls (0.11.1, 2026-11-30)
+
+The owner's first 0.11.0 field session (an 8:01 film
+transcribed, an external 94-cue SRT imported into the
+Subtitles tool, styled large/white/bottom/no-box,
+previewed full-screen, taken to the burn) produced
+exactly three defects. This release fixes those three —
+nothing else; the transcription+translation phase stays
+closed and these are fixes under its closure terms.
+
+1) SEEK. Every preview showed the clock (0:17 / 8:01)
+but offered no way to move. One shared composable,
+PreviewSeekBar (ui/Components.kt), now serves the
+transcription input preview, the subtitles soft preview
+and the comparison player (inline and full-screen): a
+slider plus the elapsed/total readout. While the owner
+drags, thumb and readout follow the drag and the seek
+lands on release, so no player is chased frame by frame.
+All fraction math is the pure media/SeekMath (clamped
+both directions, unknown duration reads as zero), and
+each surface applies the target to its own player and
+its own position state — in the subtitles preview that
+state is what the cue overlay reads, so after a seek the
+overlay shows the cue of the new position at once,
+playing or paused. The transcription preview keeps the
+0.10.4 discipline (key(info.uri) at the call site, full
+rebind in update); its seek state is remember(uri) like
+the rest of its state, so a replaced input starts at
+zero. The comparison player polls its ExoPlayer on the
+house 250 ms cadence whether or not it is playing, so
+its thumb also lands correctly after a paused seek.
+
+2) SUBTITLES DRAFT. The 0.11.0 tool kept its whole
+session in screen state: leaving the tool — let alone
+the app closing — threw away the video choice, the
+source, his cue text edits and the style (and plausibly
+explains the greyed burn button in his last screenshot:
+an emptied working copy disables it by design). The
+correction stations' proven pattern (TD-026) is applied
+whole: a pure SubtitlesDraft in media/WorkDrafts.kt
+(video uri/name/duration, source kind — transcription /
+translation / project / imported — with the Project
+locator kept, the working cue list WITH edits, and the
+style) persisted by DraftsRepository to
+filesDir/subtitles_draft.json. An imported SRT is
+additionally copied to filesDir/subtitles_import.srt at
+import time, so the source survives even if the picked
+document later vanishes; restore always reads the cue
+list from the draft itself, never re-reads the source.
+Entering the tool restores everything (a draft video
+that no longer inspects keeps its cues and style, shows
+one clear line — m6_draft_video_gone — and re-importing
+any video re-enables the burn; no crash). The draft is
+re-saved, debounced, on any change to the working copy,
+its provenance, the style or the video. Lifetime: the
+draft ends when he starts a genuinely new job — a
+different video chosen while work is loaded clears the
+copy and the draft; a source chosen afresh replaces the
+working copy and the draft follows it — or when a burn
+completes AND is saved (either save path). A draft is
+not a save: it writes only inside filesDir, exports
+nothing and registers no Project; the manual-save rule
+is untouched, and a completed burn's exports/Projects
+behaviour is exactly 0.11.0's.
+
+3) FULL-SCREEN CONTROLS. The comparison player's
+full-screen dialog pinned its Play/Pause and Close
+buttons under the picture forever. The controls now
+overlay the picture's foot over a dimmed band, are
+visible on entry, and fade after ~3 s without
+interaction; every touch restarts the clock — a tap on
+the film (a dedicated tap layer sits above the
+PlayerView, which may swallow its own touches, and
+below the controls), a button press, or a seek drag
+(PreviewSeekBar reports drags through an onDrag hook).
+Close therefore stays one tap away at all times, and
+hiding is visibility only: playback never pauses for it.
+
+VERIFICATION. Full local type-check of all 48 sources,
+zero errors (only the four pre-existing deprecation
+warnings); host harness mt111 29/29 (SeekMath clamping
+and fraction↔target round trips; the SubtitlesDraft
+round trip byte-exact — Arabic edited text, spans,
+project locator, style extremes — foreign/truncated/
+missing-segment drafts read as no draft; restored cues
+build the identical SRT), with JUnit twins SeekMathTest
+and SubtitlesDraftTest shipped for CI; aapt2 compiles
+and links both strings files; parity 254/254 (one new
+string, m6_draft_video_gone, in both languages); no
+INTERNET permission in the manifest. CI run and push
+read-back are recorded in the sync record entry for
+0.11.1. What only the owner's phone can prove: the
+three fixes in his hands — the seek bars under his
+thumb, a subtitles session surviving an app close, and
+the full-screen controls fading on his screen.

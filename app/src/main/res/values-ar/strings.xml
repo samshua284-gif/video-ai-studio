@@ -235,6 +235,7 @@
     <string name="m6_source_none">لم تُختر ترجمات بعد — اختر مصدرًا من الأعلى</string>
     <string name="m6_source_info">%1$s · %2$d سطرًا</string>
     <string name="m6_import_error">تعذّرت قراءة هذا الملف كترجمات SRT</string>
+    <string name="m6_draft_video_gone">تعذّر العثور على فيديو جلسة الترجمات السابقة. استورده من جديد — سطور الترجمات محفوظة لديك.</string>
     <string name="m6_no_projects">لا مشاريع تفريغ أو ترجمة محفوظة بعد</string>
     <string name="m6_style_title">المظهر</string>
     <string name="m6_size">حجم النص</string>

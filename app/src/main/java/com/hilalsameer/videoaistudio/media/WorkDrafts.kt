@@ -31,6 +31,43 @@ data class TranscriptionDraft(
     val savedAt: Long
 )
 
+/**
+ * The Subtitles tool's work draft (0.11.1, TD-032): the
+ * chosen video, the subtitle source, the working cue list
+ * WITH the owner's text edits, and the burn style. The
+ * 0.11.0 tool kept all of it in screen state only, so
+ * leaving the tool — let alone the app closing — threw
+ * the session away (the owner's second 0.11.0 field note);
+ * the correction stations' draft pattern (TD-026) is the
+ * proven cure and this is its third application.
+ *
+ * [sourceKind] is one of "transcription", "translation",
+ * "project" or "imported" ("" while nothing is chosen);
+ * [sourceLocator] carries the Project entry's locator for
+ * the "project" kind and is null otherwise. An imported
+ * SRT is additionally COPIED into filesDir by
+ * [DraftsRepository], so the source itself survives even
+ * if the picked document later vanishes; the restored cue
+ * list always comes from [segments], which is the working
+ * copy — edits included — never re-read from the source.
+ */
+data class SubtitlesDraft(
+    val segments: List<AsrSegment>,
+    val videoUri: String?,
+    val videoName: String,
+    val videoDurationMs: Long,
+    val sourceKind: String,
+    val sourceName: String,
+    val sourceLocator: String?,
+    val sizeStep: Int,
+    /** [BurnColour.name], stored as a string so a future
+     *  colour can never make an old draft unreadable. */
+    val colour: String,
+    val lowerThird: Boolean,
+    val box: Boolean,
+    val savedAt: Long
+)
+
 data class TranslationDraft(
     val segments: List<AsrSegment>,
     val source: List<AsrSegment>,
@@ -130,6 +167,46 @@ object WorkDrafts {
             srcLang = root["srcLang"] as? String ?: "",
             tgtLang = root["tgtLang"] as? String ?: "",
             mediaUri = root["mediaUri"] as? String,
+            savedAt = (root["savedAt"] as? Number)?.toLong() ?: 0L
+        )
+    }
+
+    fun encodeSubtitles(d: SubtitlesDraft): String {
+        val sb = StringBuilder()
+        sb.append('{')
+        sb.append("\"tool\":\"subtitles\"")
+        if (d.videoUri != null) field(sb, "videoUri", d.videoUri)
+        field(sb, "videoName", d.videoName)
+        sb.append(",\"videoDurationMs\":").append(d.videoDurationMs)
+        field(sb, "sourceKind", d.sourceKind)
+        field(sb, "sourceName", d.sourceName)
+        if (d.sourceLocator != null) field(sb, "sourceLocator", d.sourceLocator)
+        sb.append(",\"sizeStep\":").append(d.sizeStep)
+        field(sb, "colour", d.colour)
+        sb.append(",\"lowerThird\":").append(d.lowerThird)
+        sb.append(",\"box\":").append(d.box)
+        sb.append(",\"savedAt\":").append(d.savedAt)
+        sb.append(",\"segments\":")
+        appendSegments(sb, d.segments)
+        sb.append('}')
+        return sb.toString()
+    }
+
+    fun decodeSubtitles(json: String): SubtitlesDraft? {
+        val root = parseRoot(json, "subtitles") ?: return null
+        val segments = parseSegments(root["segments"]) ?: return null
+        return SubtitlesDraft(
+            segments = segments,
+            videoUri = root["videoUri"] as? String,
+            videoName = root["videoName"] as? String ?: "",
+            videoDurationMs = (root["videoDurationMs"] as? Number)?.toLong() ?: 0L,
+            sourceKind = root["sourceKind"] as? String ?: "",
+            sourceName = root["sourceName"] as? String ?: "",
+            sourceLocator = root["sourceLocator"] as? String,
+            sizeStep = (root["sizeStep"] as? Number)?.toInt() ?: 1,
+            colour = root["colour"] as? String ?: "WHITE",
+            lowerThird = root["lowerThird"] as? Boolean ?: false,
+            box = root["box"] as? Boolean ?: false,
             savedAt = (root["savedAt"] as? Number)?.toLong() ?: 0L
         )
     }

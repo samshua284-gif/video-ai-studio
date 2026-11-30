@@ -2,6 +2,9 @@ package com.hilalsameer.videoaistudio.ui
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,9 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +39,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.hilalsameer.videoaistudio.R
+import kotlinx.coroutines.delay
 import java.io.File
 
 /**
@@ -64,6 +71,12 @@ import java.io.File
  *   from the same position; closing hands the surface back.
  * - Any PlaybackException prints itself under the player, so a
  *   failure names itself on screen instead of staying invisible.
+ * - 0.11.1 (TD-032): a seek bar (the shared [PreviewSeekBar])
+ *   under the picture — the previews showed the clock but
+ *   offered no way to move. In full screen the controls
+ *   overlay the picture's foot and auto-hide after ~3 s
+ *   without a touch; a tap brings them (and Close) back.
+ *   Hiding is visibility only and never pauses playback.
  */
 
 @Composable
@@ -101,8 +114,13 @@ private fun rememberComparePlayer(file: File): ExoPlayer {
 }
 
 @Composable
-private fun PlayPauseButton(player: ExoPlayer, playing: Boolean) {
+private fun PlayPauseButton(
+    player: ExoPlayer,
+    playing: Boolean,
+    onInteract: () -> Unit = {}
+) {
     Button(onClick = {
+        onInteract()
         if (playing) player.pause() else {
             if (player.playbackState == androidx.media3.common.Player.STATE_ENDED) {
                 player.seekTo(0)
@@ -149,26 +167,88 @@ fun ComparePlayer(file: File, playSignal: Int) {
     val (playing, errorText) = useCompareState(player, file.absolutePath, playSignal)
     var fullscreen by remember(file.absolutePath) { mutableStateOf(false) }
 
+    // 0.11.1 (TD-032): the seek bar's clock, polled on the
+    // house 250 ms cadence whether or not the player is
+    // playing, so the thumb also lands correctly after a
+    // seek made while paused.
+    var positionMs by remember(file.absolutePath) { mutableLongStateOf(0L) }
+    var durationMs by remember(file.absolutePath) { mutableLongStateOf(0L) }
+    LaunchedEffect(player) {
+        while (true) {
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            val d = player.duration
+            durationMs = if (d > 0L) d else 0L
+            delay(250)
+        }
+    }
+
     if (fullscreen) {
         Dialog(
             onDismissRequest = { fullscreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize().background(Color.Black)
-                    .padding(12.dp)
-            ) {
+            // 0.11.1 (TD-032): the full-screen controls used
+            // to sit pinned under the picture forever (the
+            // owner's third 0.11.0 field note). They now
+            // overlay the picture's foot, are visible on
+            // entry, and fade after ~3 s without interaction;
+            // every touch — a tap on the picture, a button, a
+            // seek drag — restarts the clock. Hiding never
+            // pauses playback, and one tap brings Close back.
+            var controlsVisible by remember { mutableStateOf(true) }
+            var touchTick by remember { mutableIntStateOf(0) }
+            LaunchedEffect(controlsVisible, touchTick) {
+                if (controlsVisible) {
+                    delay(3000)
+                    controlsVisible = false
+                }
+            }
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                 AndroidView(
                     factory = { ctx ->
                         PlayerView(ctx).apply { this.player = player; useController = false }
                     },
-                    modifier = Modifier.fillMaxWidth().weight(1f)
+                    modifier = Modifier.fillMaxSize()
                 )
-                Row(modifier = Modifier.padding(top = 8.dp)) {
-                    PlayPauseButton(player, playing)
-                    Spacer(Modifier.padding(6.dp))
-                    OutlinedButton(onClick = { fullscreen = false }) {
-                        Text(stringResource(R.string.m3_close))
+                // The tap layer: above the picture (whose view
+                // may swallow its own touches), below the
+                // controls, so a tap anywhere on the film
+                // counts as interaction.
+                Box(
+                    modifier = Modifier.fillMaxSize().clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        controlsVisible = true
+                        touchTick++
+                    }
+                )
+                if (controlsVisible) {
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(12.dp)
+                    ) {
+                        PreviewSeekBar(
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            onSeek = { target ->
+                                player.seekTo(target.toLong())
+                                touchTick++
+                            },
+                            onDrag = { touchTick++ }
+                        )
+                        Row(modifier = Modifier.padding(top = 8.dp)) {
+                            PlayPauseButton(
+                                player, playing,
+                                onInteract = { touchTick++ }
+                            )
+                            Spacer(Modifier.padding(6.dp))
+                            OutlinedButton(onClick = { fullscreen = false }) {
+                                Text(stringResource(R.string.m3_close))
+                            }
+                        }
                     }
                 }
             }
@@ -181,6 +261,12 @@ fun ComparePlayer(file: File, playSignal: Int) {
             },
             update = { view -> if (!fullscreen) view.player = player },
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        )
+        PreviewSeekBar(
+            positionMs = positionMs,
+            durationMs = durationMs,
+            onSeek = { target -> player.seekTo(target.toLong()) },
+            modifier = Modifier.padding(top = 6.dp)
         )
         Row(modifier = Modifier.padding(top = 6.dp)) {
             PlayPauseButton(player, playing)

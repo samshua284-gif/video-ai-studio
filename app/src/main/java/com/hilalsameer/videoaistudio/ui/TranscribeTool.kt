@@ -160,6 +160,20 @@ private fun InputPreview(info: VideoInfo, jobActive: Boolean) {
         positionMs = 0
     }
 
+    // 0.11.1 (TD-032): the preview showed the clock but
+    // offered no way to move — a seek lands on the live
+    // player and on the readout together, so the label and
+    // the picture never disagree. An audio player that does
+    // not exist yet (never played) has nothing to seek; the
+    // tap is simply absorbed.
+    fun seekPreview(targetMs: Int) {
+        try {
+            if (isVideo) videoView?.seekTo(targetMs)
+            else audioPlayer?.seekTo(targetMs)
+        } catch (e: Exception) { }
+        positionMs = targetMs
+    }
+
     fun toggle() {
         if (failed) return
         if (playing) {
@@ -323,13 +337,13 @@ private fun InputPreview(info: VideoInfo, jobActive: Boolean) {
                 ) {
                     Text(stringResource(R.string.m4_preview_stop))
                 }
-                Text(
-                    "${formatDuration(positionMs.toLong())} / " +
-                        formatDuration(info.durationMs),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 12.dp, top = 10.dp)
-                )
             }
+            PreviewSeekBar(
+                positionMs = positionMs.toLong(),
+                durationMs = info.durationMs,
+                onSeek = { seekPreview(it) },
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }

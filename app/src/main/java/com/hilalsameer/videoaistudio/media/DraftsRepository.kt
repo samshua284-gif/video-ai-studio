@@ -77,6 +77,54 @@ object DraftsRepository {
         } catch (e: Exception) { }
     }
 
+    // ---- Subtitles draft (0.11.1, TD-032) ----
+
+    private const val SUBTITLES_FILE = "subtitles_draft.json"
+    private const val SUBTITLES_IMPORT_FILE = "subtitles_import.srt"
+
+    @Synchronized
+    fun saveSubtitles(context: Context, draft: SubtitlesDraft) {
+        try {
+            write(context, SUBTITLES_FILE, WorkDrafts.encodeSubtitles(draft))
+        } catch (e: Exception) { }
+    }
+
+    @Synchronized
+    fun loadSubtitles(context: Context): SubtitlesDraft? {
+        return try {
+            val f = File(context.filesDir, SUBTITLES_FILE)
+            if (!f.exists()) null
+            else WorkDrafts.decodeSubtitles(f.readText(Charsets.UTF_8))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Ends the subtitles session for good: the draft and
+     *  its imported-SRT copy go together. Called when the
+     *  owner starts a genuinely new job (a different video
+     *  chosen with work loaded) and when a burn completes
+     *  AND is saved — the draft's documented lifetime. */
+    @Synchronized
+    fun clearSubtitles(context: Context) {
+        try {
+            File(context.filesDir, SUBTITLES_FILE).delete()
+            File(context.filesDir, SUBTITLES_IMPORT_FILE).delete()
+        } catch (e: Exception) { }
+    }
+
+    /** Copies an imported SRT's bytes into filesDir so the
+     *  source survives with the draft even if the picked
+     *  document later vanishes (TD-032). Best-effort, like
+     *  every draft operation: the import itself never fails
+     *  over its safety copy. */
+    @Synchronized
+    fun copyImportedSrt(context: Context, bytes: ByteArray) {
+        try {
+            File(context.filesDir, SUBTITLES_IMPORT_FILE).writeBytes(bytes)
+        } catch (e: Exception) { }
+    }
+
     private fun write(context: Context, name: String, json: String) {
         val f = File(context.filesDir, name)
         val tmp = File(context.filesDir, name + ".tmp")

@@ -69,6 +69,8 @@ import com.hilalsameer.videoaistudio.data.inspectVideo
 import com.hilalsameer.videoaistudio.media.AsrSegment
 import com.hilalsameer.videoaistudio.media.BurnColour
 import com.hilalsameer.videoaistudio.media.BurnStyle
+import com.hilalsameer.videoaistudio.media.DraftsRepository
+import com.hilalsameer.videoaistudio.media.SubtitlesDraft
 import com.hilalsameer.videoaistudio.media.ProjectEntry
 import com.hilalsameer.videoaistudio.media.ProjectKind
 import com.hilalsameer.videoaistudio.media.ProjectsRepository
@@ -100,6 +102,11 @@ import java.io.File
  * snapshot written to the cache, and the burned video is
  * saved only when the owner presses Save (the standing
  * manual-save rule).
+ *
+ * 0.11.1 (TD-032): the working session is a work draft
+ * ([DraftsRepository], the TD-026 pattern) — video, source,
+ * cue edits and style survive leaving the tool and the app
+ * closing, and the previews gained the shared seek bar.
  */
 @Composable
 fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
@@ -115,6 +122,14 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
     var importError by remember { mutableStateOf(false) }
     var showProjects by remember { mutableStateOf(false) }
     var projects by remember { mutableStateOf<List<ProjectEntry>>(emptyList()) }
+
+    // 0.11.1 (TD-032): the session's provenance, kept with
+    // the working copy so the work draft can describe — and
+    // restore — exactly what he was doing.
+    var sourceKind by remember { mutableStateOf("") }
+    var sourceLocator by remember { mutableStateOf<String?>(null) }
+    var draftVideoGone by remember { mutableStateOf(false) }
+    var restoreDone by remember { mutableStateOf(false) }
 
     // Style (TD-031): size step, colour, position, box.
     var sizeStep by remember { mutableIntStateOf(1) }
@@ -147,12 +162,103 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
         }
     }
 
-    fun loadSource(name: String, segments: List<AsrSegment>) {
+    // 0.11.1 (TD-032): the work draft comes back — the
+    // correction stations' pattern (TD-026) applied to this
+    // tool, whose 0.11.0 session lived in screen state only
+    // and vanished with the screen. Entering the tool
+    // restores the video, the source, the cue list WITH his
+    // text edits and the style. A draft whose video can no
+    // longer be read keeps its cues and style and says so
+    // on screen (the re-import path is the picker below);
+    // nothing crashes and the burn re-enables the moment a
+    // readable video and the cues meet again.
+    LaunchedEffect(Unit) {
+        val draft = withContext(Dispatchers.IO) {
+            DraftsRepository.loadSubtitles(context)
+        }
+        if (draft != null) {
+            val dUri = draft.videoUri
+            if (!dUri.isNullOrEmpty() && dUri != state.currentUri?.toString()) {
+                val uri = Uri.parse(dUri)
+                val info = withContext(Dispatchers.IO) {
+                    try { inspectVideo(context, uri) } catch (e: Exception) { null }
+                }
+                if (info != null) {
+                    state.currentUri = uri
+                    state.currentInfo = info
+                } else {
+                    draftVideoGone = true
+                }
+            }
+            if (draft.segments.isNotEmpty()) {
+                cues.clear()
+                cues.addAll(draft.segments)
+                sourceName = draft.sourceName
+                sourceKind = draft.sourceKind
+                sourceLocator = draft.sourceLocator
+            }
+            sizeStep = draft.sizeStep
+            colour = try {
+                BurnColour.valueOf(draft.colour)
+            } catch (e: Exception) {
+                BurnColour.WHITE
+            }
+            lowerThird = draft.lowerThird
+            box = draft.box
+        }
+        restoreDone = true
+    }
+
+    // …and the draft is kept. Any change to the working
+    // copy, its provenance, the style or the video re-saves
+    // it, debounced — a cue edit is a stream of keystrokes,
+    // not a save per letter. An emptied working copy saves
+    // nothing here; the draft's endings belong to the
+    // explicit clears (a different video chosen with work
+    // loaded, a burn completed and saved).
+    val cuesSnapshot = cues.toList()
+    LaunchedEffect(
+        cuesSnapshot, sourceName, sourceKind,
+        sizeStep, colour, lowerThird, box, state.currentUri
+    ) {
+        if (!restoreDone || cuesSnapshot.isEmpty()) return@LaunchedEffect
+        delay(600)
+        val infoNow = state.currentInfo
+        withContext(Dispatchers.IO) {
+            DraftsRepository.saveSubtitles(
+                context,
+                SubtitlesDraft(
+                    segments = cuesSnapshot,
+                    videoUri = state.currentUri?.toString(),
+                    videoName = infoNow?.name ?: "",
+                    videoDurationMs = infoNow?.durationMs ?: 0L,
+                    sourceKind = sourceKind,
+                    sourceName = sourceName,
+                    sourceLocator = sourceLocator,
+                    sizeStep = sizeStep,
+                    colour = colour.name,
+                    lowerThird = lowerThird,
+                    box = box,
+                    savedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun loadSource(
+        name: String,
+        segments: List<AsrSegment>,
+        kind: String,
+        locator: String? = null
+    ) {
         cues.clear()
         cues.addAll(segments)
         sourceName = name
+        sourceKind = kind
+        sourceLocator = locator
         importError = false
         savedToStudio = false
+        restoreDone = true
     }
 
     // Gallery (photo) picker, videos only — the same import
@@ -164,6 +270,22 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
                     uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (e: Exception) { }
+            // 0.11.1 (TD-032): a DIFFERENT video chosen while
+            // subtitle work is loaded starts a genuinely new
+            // job — the old draft's lifetime ends here rather
+            // than gluing one film's lines onto another film.
+            if (cues.isNotEmpty() &&
+                uri.toString() != state.currentUri?.toString()
+            ) {
+                cues.clear()
+                sourceName = ""
+                sourceKind = ""
+                sourceLocator = null
+                scope.launch(Dispatchers.IO) {
+                    DraftsRepository.clearSubtitles(context)
+                }
+            }
+            draftVideoGone = false
             state.currentUri = uri
             scope.launch {
                 val info = withContext(Dispatchers.IO) {
@@ -177,7 +299,12 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
         ActivityResultContracts.PickVisualMedia.VideoOnly
     )
 
-    fun readSrtBytes(read: () -> String?, name: String) {
+    fun readSrtBytes(
+        read: () -> String?,
+        name: String,
+        kind: String,
+        locator: String? = null
+    ) {
         scope.launch {
             val parsed = withContext(Dispatchers.IO) {
                 try {
@@ -189,7 +316,7 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
             if (parsed.isNullOrEmpty()) {
                 importError = true
             } else {
-                loadSource(name, parsed)
+                loadSource(name, parsed, kind, locator)
             }
         }
     }
@@ -210,11 +337,40 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
             } catch (e: Exception) {
                 null
             } ?: "subtitles.srt"
-            readSrtBytes({
-                context.contentResolver.openInputStream(uri)?.use {
-                    it.readBytes().toString(Charsets.UTF_8)
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use {
+                            it.readBytes()
+                        }
+                    } catch (e: Exception) {
+                        null
+                    }
                 }
-            }, name)
+                if (bytes == null) {
+                    importError = true
+                    return@launch
+                }
+                val parsed = withContext(Dispatchers.IO) {
+                    try {
+                        SrtParser.parse(bytes.toString(Charsets.UTF_8))
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                if (parsed.isNullOrEmpty()) {
+                    importError = true
+                } else {
+                    // 0.11.1 (TD-032): the imported source is
+                    // copied into the app, so it survives with
+                    // the draft even if the picked document
+                    // later vanishes.
+                    withContext(Dispatchers.IO) {
+                        DraftsRepository.copyImportedSrt(context, bytes)
+                    }
+                    loadSource(name, parsed, "imported")
+                }
+            }
         }
     }
 
@@ -233,6 +389,9 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
                         context, ProjectKind.SUBTITLED, file.name,
                         dest.toString(), state.currentInfo?.name ?: ""
                     )
+                    // 0.11.1 (TD-032): a burn that is saved
+                    // ends the draft's lifetime.
+                    DraftsRepository.clearSubtitles(context)
                 } catch (e: Exception) { }
             }
         }
@@ -248,6 +407,9 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
                         context, ProjectKind.SUBTITLED, file.name,
                         uri.toString(), state.currentInfo?.name ?: ""
                     )
+                    // 0.11.1 (TD-032): a burn that is saved
+                    // ends the draft's lifetime.
+                    DraftsRepository.clearSubtitles(context)
                 }
             } else {
                 pendingExport = file
@@ -364,14 +526,18 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
             val mtDone = mtJob as? TranslateJobState.Done
             OutlinedButton(
                 onClick = {
-                    if (asrDone != null) loadSource(asrDone.inputName, asrDone.segments)
+                    if (asrDone != null) {
+                        loadSource(asrDone.inputName, asrDone.segments, "transcription")
+                    }
                 },
                 enabled = asrDone != null,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.m6_source_latest_transcription)) }
             OutlinedButton(
                 onClick = {
-                    if (mtDone != null) loadSource(mtDone.inputName, mtDone.segments)
+                    if (mtDone != null) {
+                        loadSource(mtDone.inputName, mtDone.segments, "translation")
+                    }
                 },
                 enabled = mtDone != null,
                 modifier = Modifier.fillMaxWidth()
@@ -407,12 +573,19 @@ fun SubtitlesToolScreen(state: StudioState, onBack: () -> Unit) {
                                                 it.readBytes().toString(Charsets.UTF_8)
                                             }
                                     }
-                                }, entry.title)
+                                }, entry.title, "project", entry.locator)
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(entry.title) }
                     }
                 }
+            }
+            if (draftVideoGone) {
+                Text(
+                    stringResource(R.string.m6_draft_video_gone),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
             }
             if (importError) {
                 Text(
@@ -808,12 +981,20 @@ private fun SubtitlePreview(info: VideoInfo, cues: List<AsrSegment>, style: Burn
                 ) {
                     Text(stringResource(R.string.m4_preview_stop))
                 }
-                Text(
-                    "${formatDuration(positionMs.toLong())} / ${formatDuration(info.durationMs)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 12.dp, top = 10.dp)
-                )
             }
+            // 0.11.1 (TD-032): the shared seek bar. The seek
+            // writes positionMs itself, so the cue overlay —
+            // which reads positionMs — shows the cue of the
+            // NEW position at once, playing or paused.
+            PreviewSeekBar(
+                positionMs = positionMs.toLong(),
+                durationMs = info.durationMs,
+                onSeek = { target ->
+                    try { videoView?.seekTo(target) } catch (e: Exception) { }
+                    positionMs = target
+                },
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }
