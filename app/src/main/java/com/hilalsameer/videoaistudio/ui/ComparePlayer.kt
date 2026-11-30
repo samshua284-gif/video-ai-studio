@@ -1,8 +1,15 @@
 package com.hilalsameer.videoaistudio.ui
 
+import android.app.Activity
+import android.content.Context
+import android.graphics.Point
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.os.Build
+import android.view.Gravity
+import android.view.Window
 import android.view.WindowManager
+import androidx.activity.ComponentDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,24 +27,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -102,6 +113,24 @@ import java.io.File
  *   black window background, and the full-screen surface
  *   crops to cover (RESIZE_MODE_ZOOM, black shutter). The
  *   inline view keeps its fit.
+ * - 0.11.5 (TD-036): full screen left the Compose
+ *   Dialog for a platform ComponentDialog. Bytecode of
+ *   the pinned compose-ui showed why the band survived
+ *   0.11.3: DialogLayout measures itself from the
+ *   APPLICATION-area display metrics (system bars
+ *   excluded) and re-asserts window.setLayout to its
+ *   child's measured size on EVERY layout pass, so the
+ *   window never reaches the display's real edges and
+ *   any one-shot sizing is overwritten at the next
+ *   pass; and the window lookup cast view.parent to
+ *   DialogWindowProvider although the provider is
+ *   DialogLayout itself, so the 0.11.2/0.11.3 window
+ *   blocks could not be trusted to have run at all
+ *   (the owner's 0.11.2 report: the bars never hid).
+ *   The platform dialog's window is held by direct
+ *   reference and pinned to the REAL display metrics
+ *   (see applyFullscreenGeometry), re-asserted on
+ *   every recomposition and across rotation.
  */
 
 @Composable
@@ -212,124 +241,51 @@ fun ComparePlayer(file: File, playSignal: Int) {
     val controls = rememberAutoHideControls(file.absolutePath)
     KeepScreenOnWhile(playing)
 
-    if (fullscreen) {
-        Dialog(
-            onDismissRequest = { fullscreen = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            // 0.11.1 (TD-032) put the controls over the
-            // picture's foot with a ~3 s fade; 0.11.2 (TD-033)
-            // drives them by the shared AutoHideControls —
-            // a tap on the film now TOGGLES them — and swaps
-            // the seek bar for the slim in-film one.
-            val fsControls = rememberAutoHideControls()
-            // 0.11.2 (TD-033): true immersion — the phone's
-            // own bars hid behind the app's buttons in the
-            // owner's screenshot. Hide both system bars for
-            // exactly the dialog's lifetime, transient by
-            // swipe (an edge swipe peeks them back briefly),
-            // and restore them on dispose so no other screen
-            // can inherit a bar-less window.
-            val view = LocalView.current
-            DisposableEffect(view) {
-                val window = (view.parent as? DialogWindowProvider)?.window
-                if (window != null) {
-                    // 0.11.3 (TD-034): full-bleed — in the
-                    // owner's screenshot gold slivers of the
-                    // themed UI behind showed at both edges:
-                    // the dialog window stopped at the system
-                    // bars' insets and its own background let
-                    // the activity through. The window now
-                    // spans the whole display (decor does not
-                    // fit system windows, layout is match-
-                    // parent, the landscape cutout area is
-                    // used) and its background is opaque
-                    // black, so nothing behind it can ever
-                    // peek through. The window dies with the
-                    // dialog, so none of this needs restoring.
-                    WindowCompat.setDecorFitsSystemWindows(window, false)
-                    window.setLayout(
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                        WindowManager.LayoutParams.MATCH_PARENT
-                    )
-                    window.setBackgroundDrawable(
-                        ColorDrawable(android.graphics.Color.BLACK)
-                    )
-                    window.attributes = window.attributes.apply {
-                        layoutInDisplayCutoutMode =
-                            WindowManager.LayoutParams
-                                .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    }
-                }
-                val controller = window?.let {
-                    WindowInsetsControllerCompat(it, view)
-                }
-                controller?.systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller?.hide(WindowInsetsCompat.Type.systemBars())
-                onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
-            }
-            KeepScreenOnWhile(playing)
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-                AndroidView(
-                    factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            this.player = player
-                            useController = false
-                            // 0.11.3 (TD-034): full screen
-                            // FILLS — the picture crops to
-                            // cover the whole display instead
-                            // of letterboxing inside it, and
-                            // the shutter behind it is black.
-                            // The inline view below keeps the
-                            // default fit.
-                            resizeMode =
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                            setShutterBackgroundColor(
-                                android.graphics.Color.BLACK
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-                // The tap layer: above the picture (whose view
-                // may swallow its own touches), below the
-                // controls, so a tap anywhere on the film
-                // toggles them.
-                Box(
-                    modifier = Modifier.fillMaxSize().clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { fsControls.onTap() }
-                )
-                if (fsControls.visible) {
-                    Column(
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(Color.Black.copy(alpha = 0.55f))
-                            .padding(12.dp)
-                    ) {
-                        InFilmSeekBar(
-                            positionMs = positionMs,
-                            durationMs = durationMs,
-                            onSeek = { target ->
-                                player.seekTo(target.toLong())
-                                fsControls.onInteract()
-                            },
-                            onDrag = { fsControls.onInteract() }
-                        )
-                        Row(modifier = Modifier.padding(top = 8.dp)) {
-                            PlayPauseButton(
-                                player, playing,
-                                onInteract = { fsControls.onInteract() }
-                            )
-                            Spacer(Modifier.padding(6.dp))
-                            OutlinedButton(onClick = { fullscreen = false }) {
-                                Text(stringResource(R.string.m3_close))
-                            }
-                        }
-                    }
-                }
+    // 0.11.5 (TD-036): full screen no longer rides the
+    // Compose Dialog — see the note at the top of this
+    // file and buildFullscreenDialog below. A platform
+    // ComponentDialog holds the SAME content in a plain
+    // ComposeView, and its window is sized from the
+    // display's REAL metrics, so no band of the screen
+    // behind can survive on any side, in either
+    // orientation. The live values cross into the
+    // dialog's own composition as snapshot states, so
+    // the seek clock and the play state stay current.
+    val context = LocalContext.current
+    val layoutDirection = LocalLayoutDirection.current
+    val playingState = rememberUpdatedState(playing)
+    val positionState = rememberUpdatedState(positionMs)
+    val durationState = rememberUpdatedState(durationMs)
+    val fsDialog = remember(file.absolutePath) {
+        mutableStateOf<ComponentDialog?>(null)
+    }
+    DisposableEffect(file.absolutePath) {
+        onDispose {
+            fsDialog.value?.dismiss()
+            fsDialog.value = null
+        }
+    }
+    LaunchedEffect(fullscreen) {
+        if (fullscreen) {
+            val dialog = fsDialog.value ?: buildFullscreenDialog(
+                context = context,
+                layoutDirection = layoutDirection,
+                player = player,
+                playingState = playingState,
+                positionState = positionState,
+                durationState = durationState,
+                onClose = { fullscreen = false }
+            ).also { fsDialog.value = it }
+            if (!dialog.isShowing) dialog.show()
+        } else {
+            fsDialog.value?.let { if (it.isShowing) it.dismiss() }
+            // The dialog hid the phone's bars through its
+            // own window; hand them back on the activity
+            // window so no screen inherits a bar-less app.
+            (context as? Activity)?.window?.let { activityWindow ->
+                WindowInsetsControllerCompat(
+                    activityWindow, activityWindow.decorView
+                ).show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
@@ -379,6 +335,222 @@ fun ComparePlayer(file: File, playSignal: Int) {
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp)
             )
+        }
+    }
+}
+
+/**
+ * 0.11.5 (TD-036): pin a full-screen dialog window to
+ * the display's REAL edges. The size comes from the
+ * maximum window metrics (API 30+) or the display's
+ * real size (below) — never from the application-area
+ * metrics that exclude the system bars — the origin is
+ * the display's top-left corner under an absolute
+ * gravity, the decor does not fit the system windows,
+ * the layout-in-screen flags are set, the cutout area
+ * is fully used, and the window background is opaque
+ * black. Idempotent: attributes are only rewritten
+ * when something actually differs, so the per-frame
+ * SideEffect in the dialog content costs nothing once
+ * the geometry has converged.
+ */
+private fun applyFullscreenGeometry(
+    window: Window,
+    windowManager: WindowManager
+) {
+    val realWidth: Int
+    val realHeight: Int
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val bounds = windowManager.maximumWindowMetrics.bounds
+        realWidth = bounds.width()
+        realHeight = bounds.height()
+    } else {
+        val point = Point()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealSize(point)
+        realWidth = point.x
+        realHeight = point.y
+    }
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.setBackgroundDrawable(
+        ColorDrawable(android.graphics.Color.BLACK)
+    )
+    val cutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    } else {
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    }
+    val fillFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+        WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR
+    val attrs = window.attributes
+    if (attrs.width != realWidth || attrs.height != realHeight ||
+        attrs.gravity != (Gravity.TOP or Gravity.LEFT) ||
+        attrs.x != 0 || attrs.y != 0 ||
+        attrs.layoutInDisplayCutoutMode != cutoutMode ||
+        (attrs.flags and fillFlags) != fillFlags
+    ) {
+        attrs.width = realWidth
+        attrs.height = realHeight
+        attrs.gravity = Gravity.TOP or Gravity.LEFT
+        attrs.x = 0
+        attrs.y = 0
+        attrs.layoutInDisplayCutoutMode = cutoutMode
+        attrs.flags = attrs.flags or fillFlags
+        window.attributes = attrs
+    }
+}
+
+/**
+ * 0.11.5 (TD-036): build the platform full-screen
+ * dialog for [ComparePlayer]. A [ComponentDialog] —
+ * the same base class Compose's own dialog uses, so
+ * the ComposeView finds its view-tree owners — but
+ * with a plain ComposeView as content: no DialogLayout
+ * sits between the content and the window re-sizing
+ * the window back to the application area on every
+ * layout pass. The window is held by direct reference,
+ * so the geometry and the system-bar hiding can never
+ * silently miss their target the way the old
+ * parent-cast lookup could. Back press and every
+ * other dismissal route funnel into [onClose].
+ */
+private fun buildFullscreenDialog(
+    context: Context,
+    layoutDirection: LayoutDirection,
+    player: ExoPlayer,
+    playingState: State<Boolean>,
+    positionState: State<Long>,
+    durationState: State<Long>,
+    onClose: () -> Unit
+): ComponentDialog {
+    val dialog = ComponentDialog(
+        context, android.R.style.Theme_Black_NoTitleBar_Fullscreen
+    )
+    val windowManager = (context as? Activity)?.windowManager
+        ?: context.getSystemService(WindowManager::class.java)
+    val composeView = ComposeView(context)
+    composeView.setContent {
+        FullscreenCompareContent(
+            player = player,
+            playing = playingState.value,
+            positionMs = positionState.value,
+            durationMs = durationState.value,
+            layoutDirection = layoutDirection,
+            windowManager = windowManager,
+            windowProvider = { dialog.window },
+            onClose = onClose
+        )
+    }
+    dialog.setContentView(composeView)
+    dialog.setCanceledOnTouchOutside(false)
+    dialog.setOnCancelListener { onClose() }
+    dialog.setOnDismissListener { onClose() }
+    dialog.window?.let { applyFullscreenGeometry(it, windowManager) }
+    return dialog
+}
+
+/**
+ * The full-screen player surface, hosted by the
+ * platform dialog from [buildFullscreenDialog]: the
+ * same picture, tap layer and auto-hiding controls as
+ * before, in the app's theme and the caller's layout
+ * direction (a fresh ComposeView composition inherits
+ * neither). A SideEffect re-asserts the window
+ * geometry and the hidden system bars after every
+ * recomposition — the 250 ms seek poll keeps that
+ * cadence alive, and a rotation (the activity handles
+ * configuration changes itself, so the dialog survives
+ * it) re-runs it with the new orientation's real
+ * metrics, so the picture stays glued to every edge.
+ */
+@Composable
+private fun FullscreenCompareContent(
+    player: ExoPlayer,
+    playing: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    layoutDirection: LayoutDirection,
+    windowManager: WindowManager,
+    windowProvider: () -> Window?,
+    onClose: () -> Unit
+) {
+    VideoAIStudioTheme {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides layoutDirection
+        ) {
+            val fsControls = rememberAutoHideControls()
+            val view = LocalView.current
+            SideEffect {
+                val window = windowProvider()
+                if (window != null) {
+                    applyFullscreenGeometry(window, windowManager)
+                    val controller =
+                        WindowInsetsControllerCompat(window, view)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat
+                            .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+            KeepScreenOnWhile(playing)
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            this.player = player
+                            useController = false
+                            // Full screen FILLS (0.11.3): the
+                            // picture crops to cover the whole
+                            // display, the shutter behind it is
+                            // black. The inline view keeps fit.
+                            resizeMode =
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            setShutterBackgroundColor(
+                                android.graphics.Color.BLACK
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                // The tap layer: above the picture (whose
+                // view may swallow its own touches), below
+                // the controls, so a tap anywhere on the
+                // film toggles them.
+                Box(
+                    modifier = Modifier.fillMaxSize().clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { fsControls.onTap() }
+                )
+                if (fsControls.visible) {
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(12.dp)
+                    ) {
+                        InFilmSeekBar(
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            onSeek = { target ->
+                                player.seekTo(target.toLong())
+                                fsControls.onInteract()
+                            },
+                            onDrag = { fsControls.onInteract() }
+                        )
+                        Row(modifier = Modifier.padding(top = 8.dp)) {
+                            PlayPauseButton(
+                                player, playing,
+                                onInteract = { fsControls.onInteract() }
+                            )
+                            Spacer(Modifier.padding(6.dp))
+                            OutlinedButton(onClick = onClose) {
+                                Text(stringResource(R.string.m3_close))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -2388,3 +2388,87 @@ can prove: a knowingly-off SRT burned with the
 toggle on comes out aligned, the burn screen naming
 the found difference; and with the toggle off, burns
 exactly as before.
+
+## TD-036 — Full screen leaves the Compose Dialog for a platform dialog (0.11.5, 2026-11-30)
+
+The owner's field report on 0.11.4, in his words: after
+the fill fix, previewing the burned film full screen
+still shows «جزء زائد» — an extra strip of the app
+itself. His geometry, given unprompted: the strip sits
+on the RIGHT of the screen in portrait and at the
+BOTTOM in landscape — that is, always on the
+navigation-bar side, exactly the size of the system-bar
+area the window never covered.
+
+THE DIAGNOSIS, read out of the pinned compose-ui
+bytecode. Two compounding defects, both in the old
+Compose Dialog path:
+(1) DialogLayout measures itself from the
+APPLICATION-area display metrics — the display area
+with the system bars excluded — and re-asserts
+window.setLayout to its child's measured size on EVERY
+layout pass. The window therefore never reaches the
+display's real edges, and any one-shot sizing written
+by app code (the 0.11.3 geometry block) is overwritten
+at the next layout pass. The band the owner saw is the
+uncovered application-area margin, on whichever side
+the navigation bar sits.
+(2) The window lookup in the 0.11.2/0.11.3 code cast
+view.parent to DialogWindowProvider, but the provider
+in this Compose version is DialogLayout itself — so
+those window blocks could not be trusted to have run
+at all (consistent with the owner's 0.11.2 field
+report that the phone's bars never hid).
+
+THE FIX. Full screen no longer rides the Compose
+Dialog. ComparePlayer now builds a platform
+ComponentDialog (the same base class Compose's own
+dialog uses, so the content ComposeView finds its
+view-tree owners) with a plain ComposeView as content —
+no DialogLayout sits between the content and the
+window. The dialog's window is held by direct
+reference and pinned by applyFullscreenGeometry to the
+display's REAL metrics: maximum window metrics bounds
+on API 30+, the display's real size below; origin at
+the display's top-left under absolute gravity; decor
+not fitted to the system windows; FLAG_LAYOUT_IN_SCREEN
+and FLAG_LAYOUT_INSET_DECOR set; the cutout area fully
+used (LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS on API 30+,
+SHORT_EDGES below); the window background opaque
+black. The pin is idempotent — attributes are only
+rewritten when something differs — and is re-asserted
+from a SideEffect after every recomposition: the 250 ms
+seek poll keeps that cadence alive, and a rotation
+(the activity handles configuration changes itself, so
+the dialog survives it) re-runs it with the new
+orientation's real metrics. The immersive bar hiding is
+pointed at the dialog's own window by the same direct
+reference; on close, the system bars are shown again
+on the activity window so no screen inherits a bar-less
+app. Kept intact: RESIZE_MODE_ZOOM with the black
+shutter, the in-film seek bar and AutoHideControls,
+KeepScreenOnWhile, the inline view's fit, and the
+0.11.4 auto-sync (TD-035) untouched.
+
+VERIFICATION. Tree audit: the only source changes vs
+0.11.4 are ui/ComparePlayer.kt and the
+app/build.gradle.kts version (vc63 / "0.11.5"); the
+pre-edit backup ComparePlayer.kt.0.11.4.bak is kept
+per the project's .bak discipline; no stray files in
+the repo tree. Full local type-check of all 50 sources
+(49 Kotlin + the regenerated R.java), zero errors —
+the four pre-existing deprecation warnings plus one
+new benign one (FLAG_LAYOUT_INSET_DECOR is marked
+deprecated in Java; the flag still functions and is
+part of the geometry pin). The full host unit suite
+ran green BEFORE the push: OK (166 tests), the same
+count as 0.11.4 — no test sources changed. aapt2
+compiles both strings files; parity 261/261, unchanged
+(no strings added or removed). The manifest declares
+no INTERNET permission (the only match is the comment
+stating its absence). CI run and push read-back are
+recorded in the sync record entry for 0.11.5. What
+only the owner's phone can prove: the burned film
+full screen, in portrait and in landscape and across a
+mid-play rotation, reaches every edge with no strip of
+the app anywhere.
