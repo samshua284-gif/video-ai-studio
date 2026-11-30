@@ -2,6 +2,7 @@ package com.hilalsameer.videoaistudio
 
 import com.hilalsameer.videoaistudio.media.SeekMath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -43,7 +44,10 @@ class SeekMathTest {
         val duration = 481_000L
         for (pos in listOf(0L, 17_000L, 123_456L, 480_999L, 481_000L)) {
             val back = SeekMath.targetMs(SeekMath.fraction(pos, duration), duration)
-            assertEquals(pos, back.toLong(), 1L)
+            assertTrue(
+                "round trip $pos -> $back",
+                kotlin.math.abs(pos - back.toLong()) <= 1L
+            )
         }
     }
 }
