@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,11 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -71,12 +74,22 @@ import java.io.File
  *   from the same position; closing hands the surface back.
  * - Any PlaybackException prints itself under the player, so a
  *   failure names itself on screen instead of staying invisible.
- * - 0.11.1 (TD-032): a seek bar (the shared [PreviewSeekBar])
+ * - 0.11.1 (TD-032): a seek bar (the shared PreviewSeekBar)
  *   under the picture — the previews showed the clock but
  *   offered no way to move. In full screen the controls
  *   overlay the picture's foot and auto-hide after ~3 s
  *   without a touch; a tap brings them (and Close) back.
  *   Hiding is visibility only and never pauses playback.
+ * - 0.11.2 (TD-033): the owner's three refinements of that
+ *   first cut. The seek bar is now the slim [InFilmSeekBar]
+ *   INSIDE the picture (inline as well as full screen),
+ *   driven by the shared [rememberAutoHideControls]: it
+ *   fades after ~3 s and a tap on the film toggles it. Full
+ *   screen is truly immersive — the phone's status and
+ *   navigation bars hide with it (transient by swipe) and
+ *   are restored the moment the dialog leaves. And the
+ *   screen stays awake while the film plays
+ *   ([KeepScreenOnWhile]), here and in every preview.
  */
 
 @Composable
@@ -182,27 +195,41 @@ fun ComparePlayer(file: File, playSignal: Int) {
         }
     }
 
+    // 0.11.2 (TD-033): the inline mini bar's auto-hide
+    // controls, and the screen held awake while playing.
+    val controls = rememberAutoHideControls(file.absolutePath)
+    KeepScreenOnWhile(playing)
+
     if (fullscreen) {
         Dialog(
             onDismissRequest = { fullscreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            // 0.11.1 (TD-032): the full-screen controls used
-            // to sit pinned under the picture forever (the
-            // owner's third 0.11.0 field note). They now
-            // overlay the picture's foot, are visible on
-            // entry, and fade after ~3 s without interaction;
-            // every touch — a tap on the picture, a button, a
-            // seek drag — restarts the clock. Hiding never
-            // pauses playback, and one tap brings Close back.
-            var controlsVisible by remember { mutableStateOf(true) }
-            var touchTick by remember { mutableIntStateOf(0) }
-            LaunchedEffect(controlsVisible, touchTick) {
-                if (controlsVisible) {
-                    delay(3000)
-                    controlsVisible = false
+            // 0.11.1 (TD-032) put the controls over the
+            // picture's foot with a ~3 s fade; 0.11.2 (TD-033)
+            // drives them by the shared AutoHideControls —
+            // a tap on the film now TOGGLES them — and swaps
+            // the seek bar for the slim in-film one.
+            val fsControls = rememberAutoHideControls()
+            // 0.11.2 (TD-033): true immersion — the phone's
+            // own bars hid behind the app's buttons in the
+            // owner's screenshot. Hide both system bars for
+            // exactly the dialog's lifetime, transient by
+            // swipe (an edge swipe peeks them back briefly),
+            // and restore them on dispose so no other screen
+            // can inherit a bar-less window.
+            val view = LocalView.current
+            DisposableEffect(view) {
+                val window = (view.parent as? DialogWindowProvider)?.window
+                val controller = window?.let {
+                    WindowInsetsControllerCompat(it, view)
                 }
+                controller?.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
+                onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
             }
+            KeepScreenOnWhile(playing)
             Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                 AndroidView(
                     factory = { ctx ->
@@ -213,36 +240,33 @@ fun ComparePlayer(file: File, playSignal: Int) {
                 // The tap layer: above the picture (whose view
                 // may swallow its own touches), below the
                 // controls, so a tap anywhere on the film
-                // counts as interaction.
+                // toggles them.
                 Box(
                     modifier = Modifier.fillMaxSize().clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) {
-                        controlsVisible = true
-                        touchTick++
-                    }
+                    ) { fsControls.onTap() }
                 )
-                if (controlsVisible) {
+                if (fsControls.visible) {
                     Column(
                         modifier = Modifier.align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .background(Color.Black.copy(alpha = 0.55f))
                             .padding(12.dp)
                     ) {
-                        PreviewSeekBar(
+                        InFilmSeekBar(
                             positionMs = positionMs,
                             durationMs = durationMs,
                             onSeek = { target ->
                                 player.seekTo(target.toLong())
-                                touchTick++
+                                fsControls.onInteract()
                             },
-                            onDrag = { touchTick++ }
+                            onDrag = { fsControls.onInteract() }
                         )
                         Row(modifier = Modifier.padding(top = 8.dp)) {
                             PlayPauseButton(
                                 player, playing,
-                                onInteract = { touchTick++ }
+                                onInteract = { fsControls.onInteract() }
                             )
                             Spacer(Modifier.padding(6.dp))
                             OutlinedButton(onClick = { fullscreen = false }) {
@@ -255,21 +279,39 @@ fun ComparePlayer(file: File, playSignal: Int) {
         }
     }
     Column {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply { this.player = player; useController = false }
-            },
-            update = { view -> if (!fullscreen) view.player = player },
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-        )
-        PreviewSeekBar(
-            positionMs = positionMs,
-            durationMs = durationMs,
-            onSeek = { target -> player.seekTo(target.toLong()) },
-            modifier = Modifier.padding(top = 6.dp)
-        )
+        // 0.11.2 (TD-033): the mini seek bar lives INSIDE
+        // the picture now — overlaid at its foot, fading
+        // after ~3 s, toggled by a tap on the film.
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply { this.player = player; useController = false }
+                },
+                update = { view -> if (!fullscreen) view.player = player },
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier.fillMaxSize().clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { controls.onTap() }
+            )
+            if (controls.visible) {
+                InFilmSeekBar(
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    onSeek = { target ->
+                        player.seekTo(target.toLong())
+                        controls.onInteract()
+                    },
+                    onDrag = { controls.onInteract() },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+        }
         Row(modifier = Modifier.padding(top = 6.dp)) {
-            PlayPauseButton(player, playing)
+            PlayPauseButton(player, playing, onInteract = { controls.onInteract() })
             Spacer(Modifier.padding(6.dp))
             OutlinedButton(onClick = { fullscreen = true }) {
                 Text(stringResource(R.string.m3_fullscreen))

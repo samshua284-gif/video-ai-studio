@@ -17,7 +17,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -51,6 +53,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -274,18 +277,29 @@ private fun InputPreview(info: VideoInfo, jobActive: Boolean) {
         }
     }
 
+    // 0.11.2 (TD-033): the mini seek bar lives inside the
+    // film now — the shared auto-hide controls toggle it
+    // from a tap on the picture — and the screen stays
+    // awake while the preview plays.
+    val controls = rememberAutoHideControls(uri)
+    KeepScreenOnWhile(playing)
+
     Column(modifier = Modifier.padding(top = 8.dp)) {
         if (isVideo) {
-            AndroidView(
-                factory = { ctx ->
-                    VideoView(ctx).also { vv ->
-                        videoView = vv
-                        vv.tag = uri
-                        bindPreviewListeners(vv)
-                        vv.setVideoURI(uri)
-                    }
-                },
-                update = { vv ->
+            Box(
+                modifier = Modifier.fillMaxWidth().height(220.dp)
+                    .background(Color.Black)
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        VideoView(ctx).also { vv ->
+                            videoView = vv
+                            vv.tag = uri
+                            bindPreviewListeners(vv)
+                            vv.setVideoURI(uri)
+                        }
+                    },
+                    update = { vv ->
                     // 0.10.4 (TD-029): AndroidView runs the
                     // factory ONCE, when the view first enters
                     // composition; a replaced input only ever
@@ -299,20 +313,41 @@ private fun InputPreview(info: VideoInfo, jobActive: Boolean) {
                     // is bound to; a different incoming URI
                     // rebinds fully: old playback stopped, the
                     // new source set, the readout reset.
-                    videoView = vv
-                    if (vv.tag != uri) {
-                        vv.tag = uri
-                        try { vv.stopPlayback() } catch (e: Exception) { }
-                        bindPreviewListeners(vv)
-                        vv.setVideoURI(uri)
-                        playing = false
-                        positionMs = 0
-                        failed = false
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(220.dp)
-                    .background(Color.Black)
-            )
+                        videoView = vv
+                        if (vv.tag != uri) {
+                            vv.tag = uri
+                            try { vv.stopPlayback() } catch (e: Exception) { }
+                            bindPreviewListeners(vv)
+                            vv.setVideoURI(uri)
+                            playing = false
+                            positionMs = 0
+                            failed = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                // The tap layer: a tap on the film toggles
+                // the mini seek bar (0.11.2, TD-033).
+                Box(
+                    modifier = Modifier.fillMaxSize().clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { controls.onTap() }
+                )
+                if (controls.visible) {
+                    InFilmSeekBar(
+                        positionMs = positionMs.toLong(),
+                        durationMs = info.durationMs,
+                        onSeek = { target ->
+                            seekPreview(target)
+                            controls.onInteract()
+                        },
+                        onDrag = { controls.onInteract() },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
         }
         if (failed) {
@@ -338,12 +373,17 @@ private fun InputPreview(info: VideoInfo, jobActive: Boolean) {
                     Text(stringResource(R.string.m4_preview_stop))
                 }
             }
-            PreviewSeekBar(
-                positionMs = positionMs.toLong(),
-                durationMs = info.durationMs,
-                onSeek = { seekPreview(it) },
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            if (!isVideo) {
+                // An audio input has no film to hide the bar
+                // inside: the same slim bar stays put under
+                // the buttons, always visible (0.11.2).
+                InFilmSeekBar(
+                    positionMs = positionMs.toLong(),
+                    durationMs = info.durationMs,
+                    onSeek = { seekPreview(it) },
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
         }
     }
 }

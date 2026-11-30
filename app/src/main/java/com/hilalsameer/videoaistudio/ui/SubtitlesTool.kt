@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -869,6 +870,13 @@ private fun SubtitlePreview(info: VideoInfo, cues: List<AsrSegment>, style: Burn
         }
     }
 
+    // 0.11.2 (TD-033): the mini seek bar lives inside the
+    // film — shared auto-hide controls, toggled by a tap on
+    // the picture — and the screen stays awake while the
+    // preview plays.
+    val controls = rememberAutoHideControls(uri)
+    KeepScreenOnWhile(playing)
+
     val cue = cueAt(cues, positionMs / 1000.0)
     val cueColour = when (style.colour) {
         BurnColour.WHITE -> Color.White
@@ -908,6 +916,14 @@ private fun SubtitlePreview(info: VideoInfo, cues: List<AsrSegment>, style: Burn
                 },
                 modifier = Modifier.fillMaxSize()
             )
+            // The tap layer: a tap on the film toggles the
+            // mini seek bar (0.11.2, TD-033).
+            Box(
+                modifier = Modifier.fillMaxSize().clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { controls.onTap() }
+            )
             if (cue != null) {
                 Text(
                     text = cue.text,
@@ -919,7 +935,16 @@ private fun SubtitlePreview(info: VideoInfo, cues: List<AsrSegment>, style: Burn
                         .align(Alignment.BottomCenter)
                         .padding(
                             start = 16.dp, end = 16.dp,
-                            bottom = if (style.lowerThird) 62.dp else 14.dp
+                            // 0.11.2: while the mini bar is
+                            // visible the cue rides above it,
+                            // so the two never collide; the
+                            // lower-third placement already
+                            // clears it.
+                            bottom = when {
+                                style.lowerThird -> 62.dp
+                                controls.visible -> 46.dp
+                                else -> 14.dp
+                            }
                         )
                         .then(
                             if (style.box) {
@@ -933,6 +958,25 @@ private fun SubtitlePreview(info: VideoInfo, cues: List<AsrSegment>, style: Burn
                                 Modifier
                             }
                         )
+                )
+            }
+            if (controls.visible) {
+                // The mini seek bar inside the film's foot.
+                // Its seek writes positionMs itself, so the
+                // cue overlay — which reads positionMs —
+                // shows the cue of the NEW position at once,
+                // playing or paused (the 0.11.1 contract).
+                InFilmSeekBar(
+                    positionMs = positionMs.toLong(),
+                    durationMs = info.durationMs,
+                    onSeek = { target ->
+                        try { videoView?.seekTo(target) } catch (e: Exception) { }
+                        positionMs = target
+                        controls.onInteract()
+                    },
+                    onDrag = { controls.onInteract() },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
             }
         }
@@ -982,19 +1026,6 @@ private fun SubtitlePreview(info: VideoInfo, cues: List<AsrSegment>, style: Burn
                     Text(stringResource(R.string.m4_preview_stop))
                 }
             }
-            // 0.11.1 (TD-032): the shared seek bar. The seek
-            // writes positionMs itself, so the cue overlay —
-            // which reads positionMs — shows the cue of the
-            // NEW position at once, playing or paused.
-            PreviewSeekBar(
-                positionMs = positionMs.toLong(),
-                durationMs = info.durationMs,
-                onSeek = { target ->
-                    try { videoView?.seekTo(target) } catch (e: Exception) { }
-                    positionMs = target
-                },
-                modifier = Modifier.padding(top = 4.dp)
-            )
         }
     }
 }

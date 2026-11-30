@@ -2097,3 +2097,85 @@ read-back are recorded in the sync record entry for
 three fixes in his hands — the seek bars under his
 thumb, a subtitles session surviving an app close, and
 the full-screen controls fading on his screen.
+
+## TD-033 — 0.11.1 field refinements: immersive full-screen, screen held awake, the in-film mini seek bar (0.11.2, 2026-11-30)
+
+The owner's first 0.11.1 field session confirmed the
+full-screen auto-hide works — his landscape screenshot
+shows the app's buttons gone — and produced exactly
+three refinements. This release implements those
+three, nothing else.
+
+1) IMMERSIVE FULL-SCREEN. The app's controls faded,
+but the phone's own status and navigation bars stayed
+on screen (his portrait screenshot: the nav glyphs
+down the side edge). The comparison player's full-screen
+dialog now hides both system bars for exactly the
+dialog's lifetime — WindowInsetsControllerCompat with
+BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, so an edge swipe
+peeks them back briefly — and a DisposableEffect
+restores them on every exit path, so no other screen
+can inherit a bar-less window. The dialog window is
+reached through DialogWindowProvider from the dialog's
+own view; nothing about the activity window changes.
+
+2) SCREEN HELD AWAKE WHILE PLAYING. His words: the
+screen turns off mid-preview and does not stay lit to
+the end of the film. A shared KeepScreenOnWhile
+(ui/Components.kt) now binds the composition view's
+keepScreenOn to the surface's playing state on every
+video preview — transcription input, subtitles soft
+preview, comparison player inline and full-screen.
+The flag is re-applied when playing flips and cleared
+on dispose, so a paused, finished or abandoned preview
+returns the phone to its normal sleep; inside the
+full-screen dialog the view is the dialog's, so that
+window is held independently.
+
+3) THE IN-FILM MINI SEEK BAR. The 0.11.1 below-picture
+seek bar is replaced, on the owner's ask, by a smaller,
+prettier bar INSIDE the film: InFilmSeekBar
+(ui/Components.kt) — a slim gold-on-dark pill overlaid
+at the picture's foot (3 dp track, 11 dp thumb, compact
+elapsed/total readout). It sits on all three surfaces
+(transcription, subtitles, the comparison player
+inline and in its full-screen band); a tap on its track
+seeks straight to the point, a drag moves thumb and
+readout together and seeks on release — the SeekMath
+of TD-032, unchanged, still the only fraction math.
+Visibility is one shared machine now: the pure
+media/ControlsVisibility (born visible; a tap on the
+film toggles; any button or drag shows it and restarts
+the clock; it expires at exactly 3,000 ms), driven from
+Compose by AutoHideControls on the house 250 ms poll.
+The full-screen band of TD-032 uses the same machine,
+so its tap behaviour is now a toggle too. In the
+subtitles preview the burned-cue overlay rides above
+the bar while it is visible (bottom padding 46 dp
+instead of 14; the lower-third placement already
+clears it), so cue and bar never collide. An audio-only
+input has no film to hide a bar inside, so there the
+same slim bar stays under the buttons, always visible.
+The old PreviewSeekBar composable is deleted; no
+strings were added or removed.
+
+VERIFICATION. Full local type-check of all 49 sources,
+zero errors (only the four pre-existing deprecation
+warnings); host harness mt112 44/44 — the whole mt111
+suite re-run against the shipped sources (SeekMath
+clamping and round trips, the SubtitlesDraft round
+trip) plus 15 ControlsVisibility checks (born visible,
+tap toggles both ways, interact shows and restarts the
+clock, expiry at exactly 3,000 ms and not a tick
+earlier, a hidden state never reviving itself) — with
+the JUnit twin ControlsVisibilityTest shipped, and the
+full unit suite green on the host JVM (OK, 156 tests);
+aapt2 compiles and links both strings files and the
+regenerated R.java is identical to the type-checked
+one; parity 254/254 (no string changes); no INTERNET
+permission in the manifest. CI run and push read-back
+are recorded in the sync record entry for 0.11.2. What
+only the owner's phone can prove: the three refinements
+in his hands — the phone's bars gone in full-screen,
+a preview staying lit to the end of the film, and the
+little bar appearing inside the picture at his tap.
