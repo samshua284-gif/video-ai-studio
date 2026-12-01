@@ -49,6 +49,10 @@
             android:name=".SubtitleService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".QueueService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 
 </manifest>

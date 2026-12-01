@@ -265,4 +265,27 @@
     <string name="m6_notif_sync">Listening to the film for automatic sync</string>
     <string name="m6_done">Burning complete</string>
     <string name="m6_failed">Burning failed</string>
+    <string name="m8_batch_intro">Pick one operation and several videos. Each video becomes a job in the processing queue, and the queue works through them in order.</string>
+    <string name="m8_operation">Operation</string>
+    <string name="m8_pick_videos">Pick videos and add to the queue</string>
+    <string name="m8_added">%1$d job(s) added to the queue.</string>
+    <string name="m8_add_failed">Some videos could not be read and were skipped.</string>
+    <string name="m8_trim_batch_note">The same start and end apply to every video. Leave the end empty to use each video its own full length; a video whose range does not fit fails on its own, in the queue.</string>
+    <string name="m8_queue_empty">The queue is empty. Add jobs from Batch Processing.</string>
+    <string name="m8_state_waiting">Waiting</string>
+    <string name="m8_state_running">Running</string>
+    <string name="m8_state_done">Done</string>
+    <string name="m8_state_failed">Failed</string>
+    <string name="m8_state_cancelled">Cancelled</string>
+    <string name="m8_remove">Remove</string>
+    <string name="m8_cancel_current">Cancel current job</string>
+    <string name="m8_stop_queue">Stop the queue</string>
+    <string name="m8_clear_waiting">Clear waiting</string>
+    <string name="m8_start_queue">Start the queue</string>
+    <string name="m8_saved">Saved</string>
+    <string name="m8_saved_note">Saved: %1$s</string>
+    <string name="m8_notif_channel">Processing queue</string>
+    <string name="m8_notif_running">Processing the queue…</string>
+    <string name="m8_notif_progress">Job %1$d of %2$d — %3$d%%</string>
+    <string name="m8_notif_done">Queue finished: %1$d done, %2$d failed.</string>
 </resources>

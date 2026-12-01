@@ -88,7 +88,9 @@ import com.hilalsameer.videoaistudio.data.formatSize
 import com.hilalsameer.videoaistudio.data.inspectVideo
 import com.hilalsameer.videoaistudio.ui.AudioKind
 import com.hilalsameer.videoaistudio.ui.AudioToolScreen
+import com.hilalsameer.videoaistudio.ui.BatchScreen
 import com.hilalsameer.videoaistudio.ui.MediaToolScreen
+import com.hilalsameer.videoaistudio.ui.QueueScreen
 import com.hilalsameer.videoaistudio.ui.ProjectsScreen
 import com.hilalsameer.videoaistudio.ui.SubtitlesToolScreen
 import com.hilalsameer.videoaistudio.ui.ToolKind
@@ -117,8 +119,12 @@ val TOOLS = listOf(
     Tool(R.string.tool_compress, 2),
     Tool(R.string.tool_trim, 2),
     Tool(R.string.tool_audio, 3),
-    Tool(R.string.tool_batch, 8),
-    Tool(R.string.tool_queue, 8),
+    // 0.13.0 (TD-039): batch and queue are real now — one
+    // queue engine serves both cards — so, like Projects,
+    // their milestone tags are gone (milestone 0 renders
+    // no tag).
+    Tool(R.string.tool_batch, 0),
+    Tool(R.string.tool_queue, 0),
     // 0.9.0 (TD-016): the history card became «مشاريعي» — the
     // registry of completed works is the history of what was
     // produced, and it is real now, so the milestone tag is gone
@@ -207,6 +213,8 @@ fun StudioApp() {
                 4 -> TranscribeToolScreen(state, onBack = { nav.popBackStack() })
                 5 -> TranslateToolScreen(state, onBack = { nav.popBackStack() })
                 6 -> SubtitlesToolScreen(state, onBack = { nav.popBackStack() })
+                10 -> BatchScreen(onBack = { nav.popBackStack() })
+                11 -> QueueScreen(onBack = { nav.popBackStack() })
                 12 -> ProjectsScreen(
                     onBack = { nav.popBackStack() },
                     onSettings = { nav.navigate("tool/13") }

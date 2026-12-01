@@ -2570,3 +2570,96 @@ intact. If the key were ever lost, updates would be
 impossible — the keystore and its password stay backed
 up on this machine, and the password is relayed to the
 owner once, for his secret, through the main chat only.
+
+## TD-039 — Milestone 8 completed: Batch + Queue, one engine (0.13.0, 2026-12-01)
+
+THE INVENTORY (from the shipped 0.12.0 code, before any
+building). Of the five dashboard entries this milestone
+was charged with, three were already real and are NOT
+rebuilt: Compress (dashboard index 7) routes to
+MediaToolScreen(ToolKind.COMPRESS) — MediaCommands.compress
+with the CRF/height presets; Trim (index 8) routes to
+MediaToolScreen(ToolKind.TRIM) — frame-accurate re-encode
+with trimRangeError validation; the audio tool (index 9)
+routes to AudioToolScreen(AudioKind.ENHANCE) — the shipped
+enhance chain. The owner confirmed the same from the
+field: those three are finished and working. Only Batch
+(index 10) and Queue (index 11) still fell through to the
+milestone-status placeholder screen. This milestone
+builds exactly those two, and nothing else: no M7 work
+(the enhance and 4K cards stay placeholders), no change
+to any seek bar, ComparePlayer, preview playback,
+auto-sync, transcription, translation, or the burn path.
+
+THE SEMANTICS (agreed with the owner, 2026-11-28). The
+Queue is the work order of upcoming jobs; Batch is one
+operation applied to several files, and each file becomes
+one queued job. One engine serves both cards.
+
+THE DESIGN. (1) media/JobQueue.kt — pure, host-tested:
+QueueJob captures one of the three M2 operations
+(COMPRESS / TRIM / EXTRACT) with its own settings frozen
+at enqueue time; JobQueueStore keeps strict FIFO order
+and the state machine WAITING → RUNNING → DONE / FAILED /
+CANCELLED (WAITING → CANCELLED too), persisted as
+hand-rolled JSON in the ProjectStore discipline (a
+corrupt file yields what could be read, never a crash).
+A job a dead process left RUNNING is returned to WAITING
+when the drain next starts. Command construction
+delegates to the same pure MediaCommands builders the
+single-file tools use — compress presets are the tool's
+own (CRF 20/1080, 26/720, 32/480) — so a queued job is
+the same operation as a hand-run one. (2)
+media/JobQueueRepository.kt — filesDir/jobqueue.json,
+the ProjectsRepository pattern; the persisted queue is
+the single source of truth for all three faces (Batch
+enqueues, the service drains, the Queue screen edits).
+(3) QueueService — the SubtitleService pattern:
+foreground service (dataSync), partial wake lock,
+notification with live progress and an instant
+cancel-current action, one job at a time in FIFO order.
+Cancelling the current job marks it CANCELLED and the
+drain moves on; stopping the queue cancels the current
+job and leaves the rest WAITING. A failed job records
+its FFmpeg error excerpt (or its trim-range reason, or
+"output failed validation" when validateExport rejects
+the result) on itself and never kills the drain. A
+final notification reports the drain's done/failed
+counts. (4) ui/QueueTools.kt — BatchScreen (operation +
+its own settings, the tools' own controls and strings;
+multi-pick up to 20 videos; each is inspected and
+enqueued; an unreadable file is skipped and reported; a
+trim whose range cannot fit a file is enqueued already
+FAILED with its reason, visible rather than silently
+dropped) and QueueScreen (the work order with per-job
+state, the running job's progress, cancel-current /
+stop / clear-waiting / start controls, per-job Remove,
+and per-job Save). Outputs land in the exports
+directory; publishing follows the standing split
+(TD-018) — video to the Studio gallery, audio to
+Downloads, document-picker fallback — and registers
+the Project on the same press (TD-016), exactly like
+the single-file tools. No work draft: the queue itself
+is the durable state, persisted at every change.
+
+THE PROOFS (host, this sandbox; Gradle cannot run
+here). Full type-check of all 53 main sources plus the
+generated R.java with the embeddable Kotlin 2.0.21
+compiler and the embeddable Compose plugin: 0 errors
+(5 warnings, all pre-existing). Test source set (25
+files) compiles clean. Full host unit suite: OK (183
+tests) — the 166 of 0.12.0 plus 17 new JobQueueTest
+cases covering FIFO order, replace-by-id, every legal
+and illegal state transition, remove-refuses-running,
+clear-waiting, requeue-running, mark-saved gating, the
+JSON round-trip including an Arabic file name,
+garbage-decode safety, unknown-op skipping, the
+compress preset mapping, output naming, project kinds,
+and the exact FFmpeg arguments per operation. aapt2
+compiles and links both strings files (the link also
+regenerated R.java with the 23 new m8 strings);
+strings parity 284/284 with identical name sets.
+Manifest gains only the QueueService declaration; no
+INTERNET permission. The first CI run under the signed
+release workflow is the remaining proof and is reported
+with the delivery.

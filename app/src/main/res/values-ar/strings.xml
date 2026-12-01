@@ -265,4 +265,27 @@
     <string name="m6_notif_sync">يستمع للفيلم للمزامنة التلقائية</string>
     <string name="m6_done">اكتمل الحرق</string>
     <string name="m6_failed">فشل الحرق</string>
+    <string name="m8_batch_intro">اختر عملية واحدة وعدة مقاطع فيديو. كل مقطع يصبح مهمة في قائمة المعالجة، والقائمة تعمل عليها بالترتيب.</string>
+    <string name="m8_operation">العملية</string>
+    <string name="m8_pick_videos">اختيار المقاطع وإضافتها إلى القائمة</string>
+    <string name="m8_added">أُضيفت %1$d مهمة إلى القائمة.</string>
+    <string name="m8_add_failed">تعذّرت قراءة بعض المقاطع فتُركت.</string>
+    <string name="m8_trim_batch_note">البداية والنهاية نفسيهما يسرون على كل مقطع. اترك النهاية فارغة ليُستخدم طول كل مقطع كاملًا؛ والمقطع الذي لا يناسبه المدى يفشل وحده في القائمة.</string>
+    <string name="m8_queue_empty">القائمة فارغة. أضف مهامًا من المعالجة الجماعية.</string>
+    <string name="m8_state_waiting">بانتظار</string>
+    <string name="m8_state_running">جارٍ العمل</string>
+    <string name="m8_state_done">تم</string>
+    <string name="m8_state_failed">فشل</string>
+    <string name="m8_state_cancelled">أُلغي</string>
+    <string name="m8_remove">إزالة</string>
+    <string name="m8_cancel_current">إلغاء المهمة الحالية</string>
+    <string name="m8_stop_queue">إيقاف القائمة</string>
+    <string name="m8_clear_waiting">مسح المنتظرة</string>
+    <string name="m8_start_queue">بدء القائمة</string>
+    <string name="m8_saved">حُفظ</string>
+    <string name="m8_saved_note">حُفظ: %1$s</string>
+    <string name="m8_notif_channel">قائمة المعالجة</string>
+    <string name="m8_notif_running">جارٍ معالجة القائمة…</string>
+    <string name="m8_notif_progress">المهمة %1$d من %2$d — ‏%3$d%%</string>
+    <string name="m8_notif_done">انتهت القائمة: %1$d ناجحة، %2$d فاشلة.</string>
 </resources>
