@@ -2,6 +2,7 @@ package com.hilalsameer.videoaistudio
 
 import com.hilalsameer.videoaistudio.media.MediaCommands
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -239,7 +240,9 @@ class MediaCommandsTest {
         assertTrue(joined.contains("-map 0:v"))
         assertTrue(joined.contains("-map 1:a"))
         assertTrue(joined.contains("-codec:v copy"))
-        assertTrue(joined.contains("-shortest"))
+        // TD-042: -shortest is gone — it tail-cut the audio
+        // to the (then wrongly stamped) video length.
+        assertFalse(joined.contains("-shortest"))
         assertEquals("out.mp4", args.last())
         val silent = MediaCommands.muxSrAudio("video.mp4", "source.mp4", "out.mp4", false)
         assertEquals(1, silent.count { it == "-i" })

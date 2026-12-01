@@ -2933,3 +2933,100 @@ tool touched; the AI model and pipeline unchanged
 beyond the plan's budget/estimate; ComparePlayer
 untouched. The signed CI run is reported with the
 delivery.
+
+## TD-042 — 0.14.2: the AI enhance cut two seconds off a VFR clip (2026-12-01)
+
+THE FIELD REPORT. The owner enhanced his clip on
+0.14.1 (217920.mp4: 360x640, 8 s, 263 frames — a
+variable-frame-rate phone recording, true average
+263 / 8.0 = 32.875 fps) and the result
+(217920_ai_enhanced.mp4) reported a duration of 0:06:
+«بعد المعالجه اقتطع ثانيتين من الفيديو» — two seconds
+cut after processing. One defect, fixed alone.
+
+DIAGNOSIS (from the shipped code). The pipeline
+stamped its reassembled frames at the container's
+DECLARED rate, never at the source's true average.
+VideoInfo.fps is METADATA_KEY_CAPTURE_FRAMERATE,
+falling back to the track's MediaFormat
+KEY_FRAME_RATE — for a VFR phone recording that is
+the nominal capture rate (~44 fps on the owner's
+file), not the average the frames actually span. The
+screen passed it to EnhanceService, which handed it
+unchanged to MediaCommands.encodeSrSegment
+(-framerate before the PNG input). Extraction
+(-vsync 0) had faithfully dumped all 263 real frames,
+but stamping 263 frames at 44 fps lays them over
+263 / 44 = 5.98 s instead of 8.0 s. The final mux
+(MediaCommands.muxSrAudio) then applied -shortest,
+truncating the original 8 s audio to the squeezed
+video — so the delivered file was ~6 s in BOTH
+streams. TD-040 had recorded the constant-rate
+rebuild as a known limitation; this is that
+limitation biting a real clip.
+
+REPRODUCTION (host, mt119, the shipped pipeline
+shape and the bundled model file). A VFR-style test
+clip was built to the owner's numbers: 132 frames at
+44 fps (3.0 s) + 131 frames at 26.2 fps (5.0 s),
+concatenated stream-copy on a shared 90 kHz
+timescale, plus an 8.000 s tone — ffprobe: 263
+frames, format duration 8.000 s, r_frame_rate 44/1
+(the declared rate), avg_frame_rate ~33. Run through
+the 0.14.1 pipeline exactly as shipped (extract
+-vsync 0, enhance, segments at -framerate 44, concat
+copy, mux with -shortest): output duration
+**5.977 s**, video 263 frames / 5.977 s, audio cut to
+5.967 s. Shrink = 2.02 s — the owner's two seconds,
+to the frame: 263 / 44 = 5.977.
+
+THE FIX (smallest change that is correct for VFR and
+CFR alike). (1) New pure SrPlan.effectiveFps(frame
+count, durationMs, declaredFps): the stamp rate is
+derived from the extracted truth — the count the
+service already counts on disk over the source
+duration. EnhanceService computes it after the
+ceiling re-check and passes it to encodeSrSegment in
+place of the declared rate, which survives only as
+the fallback when the truth is unavailable (no
+frames, unknown duration, or a derivation above
+240 fps, which can only be a metadata glitch). For a
+CFR source the derivation hands the declared rate
+straight back, so CFR behaviour is unchanged.
+(2) muxSrAudio drops -shortest: with the video at
+the true duration, neither stream needs trimming,
+and the flag's only remaining effect would be
+tail-cutting the audio on any residual sub-second
+difference. Nothing else moved: model, tiling,
+chunking, ceiling/budget, estimate, the plan the
+screen shows, and every other tool are untouched.
+Honest residue, unchanged from TD-040: the frames
+are stamped EVENLY at the one derived rate — a VFR
+source's total duration and audio sync are now
+preserved, but its internal timing pattern is still
+averaged, not carried per-frame.
+
+PROOFS (host, mt119, same harness). The same VFR
+clip through the fixed pipeline (segments at the
+derived 32.875, mux without -shortest): output
+video 263 frames / **8.000 s**, audio 8.011 s at the
+source's full 345 audio frames, format duration
+8.011 s — within 0.011 s of the input's 8.000 s.
+CFR control (320x180, exactly 30 fps, 3 s, 90
+frames): derived rate = 30.000 = the declared rate;
+output video 90 frames / 3.000 s, audio at full
+length (130 frames, 3.018 s) — duration and frames
+preserved as before. Type-check: all 60 main
+sources + generated R.java, 0 errors (5 warnings,
+all pre-existing); the test source set (27 files)
+compiles clean. Host unit suite OK (211 tests) =
+206 at 0.14.1 + 5 new SrPlan.effectiveFps cases
+(VFR average, CFR identity, single-frame,
+missing-truth fallbacks, unbelievable-derivation
+rejection); MediaCommandsTest's mux case now asserts
+-shortest is ABSENT. aapt2 compiles both strings
+files; parity 318/318 with identical name sets (no
+new strings). Manifest unchanged — no INTERNET
+permission. The signed CI run is reported with the
+delivery. NOT yet field-verified: the owner's clip
+re-run on his phone is the remaining proof.

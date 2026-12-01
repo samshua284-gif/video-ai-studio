@@ -101,8 +101,10 @@ object MediaCommands {
     /**
      * AI enhance step 3 (TD-040): one chunk of enhanced PNGs
      * becomes one near-lossless segment (CRF 18) at the
-     * source frame rate; segments are concatenated losslessly
-     * afterwards, so the quality cost is paid once.
+     * effective frame rate (SrPlan.effectiveFps — extracted
+     * count over source duration, TD-042); segments are
+     * concatenated losslessly afterwards, so the quality
+     * cost is paid once.
      */
     fun encodeSrSegment(pattern: String, fps: Double, output: String): Array<String> =
         arrayOf(
@@ -122,8 +124,14 @@ object MediaCommands {
 
     /**
      * AI enhance step 5 (TD-040): the reassembled video takes
-     * the ORIGINAL audio from the source (same mux shape as
-     * remuxEnhanced: video copied, audio AAC 160k, -shortest).
+     * the ORIGINAL audio from the source (video copied, audio
+     * AAC 160k). Deliberately NO -shortest (0.14.2, TD-042):
+     * the flag truncated the audio to the video's length,
+     * which — while the segment stamp rate was wrong —
+     * turned a squeezed video into a file cut at both
+     * streams. The video is now stamped at the effective
+     * rate (SrPlan.effectiveFps), so both streams carry the
+     * source's true duration and neither needs trimming.
      * A silent source muxes video-only.
      */
     fun muxSrAudio(
@@ -134,7 +142,6 @@ object MediaCommands {
                 "-y", "-i", videoOnly, "-i", source,
                 "-map", "0:v", "-map", "1:a",
                 "-codec:v", "copy", "-codec:a", "aac", "-b:a", "160k",
-                "-shortest",
                 output
             )
         } else {

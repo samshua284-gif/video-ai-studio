@@ -156,6 +156,49 @@ object SrPlan {
         val tilesPerFrame: Int
     )
 
+    /**
+     * The highest rate a derived stamp may take; a
+     * derivation above it means the reported duration is
+     * not believable (a metadata glitch), so the declared
+     * rate is the safer stamp.
+     */
+    const val MAX_EFFECTIVE_FPS = 240.0
+
+    /**
+     * The rate the reassembled frames must be stamped at so
+     * the output keeps the source's TRUE duration (0.14.2,
+     * TD-042): the extracted frame count — the ground truth
+     * the service counted on disk — over the source
+     * duration. The 0.14.0/0.14.1 pipeline stamped the
+     * container's DECLARED rate instead (VideoInfo.fps: the
+     * capture / track-header rate), so a variable-frame-rate
+     * phone recording whose declared rate ran ahead of its
+     * true average came out squeezed: the owner's clip held
+     * 263 frames over 8.0 s (true average 32.875 fps) but
+     * was stamped at the declared ~44 fps, giving
+     * 263 / 44 = 5.98 s — the reported "two seconds cut",
+     * with the mux's -shortest then truncating the audio
+     * to match. For a constant-rate source the derivation
+     * hands the declared rate straight back (90 frames /
+     * 3.0 s = 30), so CFR behaviour is unchanged. When the
+     * truth is unavailable (no frames counted, unknown
+     * duration, or an unbelievable derivation), the
+     * declared rate stamps, itself falling back to 30 —
+     * the same fallback the plan uses. Note the frames are
+     * still stamped EVENLY at this one rate: a VFR source's
+     * total duration and audio sync are preserved, its
+     * internal timing pattern is averaged, as TD-040
+     * recorded.
+     */
+    fun effectiveFps(frameCount: Int, durationMs: Long, declaredFps: Float?): Double {
+        if (frameCount > 0 && durationMs > 0) {
+            val derived = frameCount * 1000.0 / durationMs
+            if (derived > 0.0 && derived <= MAX_EFFECTIVE_FPS) return derived
+        }
+        val declared = (declaredFps ?: 0f).takeIf { it > 0f }?.toDouble()
+        return declared ?: 30.0
+    }
+
     /** The frame budget for one input size, in frames. */
     fun maxFramesFor(width: Int, height: Int): Int {
         val px = width.toLong() * height.toLong()

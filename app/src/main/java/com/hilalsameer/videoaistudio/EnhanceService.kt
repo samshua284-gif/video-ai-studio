@@ -71,8 +71,14 @@ sealed interface EnhanceJobState {
  * extracted frames, the ground truth, and refuses honestly
  * if a variable-frame-rate source holds more frames than
  * the ceiling allows. Frame timing is rebuilt at a constant
- * rate (the source's declared fps) — a known limitation of
- * the frame-by-frame design, recorded in TD-040.
+ * rate derived from that same ground truth — extracted
+ * count over source duration ([SrPlan.effectiveFps]) — so
+ * a variable-frame-rate source keeps its true duration and
+ * its audio stays in sync (0.14.2, TD-042; the 0.14.0/1
+ * build stamped the container's declared rate and squeezed
+ * VFR recordings). The frames are stamped evenly at that
+ * one rate: total duration is preserved, a VFR source's
+ * internal timing pattern is averaged (TD-040).
  *
  * The service produces the file in the exports directory
  * and stops there: publishing into the Studio gallery and
@@ -210,6 +216,14 @@ class EnhanceService : Service() {
                 )
                 return
             }
+            // The stamp rate comes from the extracted truth
+            // (count over source duration), NOT the declared
+            // rate the screen passed: a VFR source's declared
+            // rate runs ahead of its true average and would
+            // squeeze the output shorter (TD-042). The
+            // declared rate survives only as the fallback
+            // for when the truth is unavailable.
+            val stampFps = SrPlan.effectiveFps(frameFiles.size, durationMs, fps)
 
             // Step 2: enhance chunk by chunk; each chunk is
             // encoded to a segment and its enhanced PNGs are
@@ -259,7 +273,7 @@ class EnhanceService : Service() {
                     val enc = engine.run(
                         MediaCommands.encodeSrSegment(
                             File(chunkDir, "e%05d.png").absolutePath,
-                            fps.toDouble(), seg.absolutePath
+                            stampFps, seg.absolutePath
                         )
                     ) { }
                     withContext(Dispatchers.IO) { chunkDir.deleteRecursively() }

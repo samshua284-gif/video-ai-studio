@@ -157,4 +157,47 @@ class VideoFxPlanTest {
         val r = SrPlan.plan(320, 180, 2000, null) as SrPlan.Result.Ok
         assertEquals(60, r.plan.frames)
     }
+
+    // ---------- SrPlan effective (stamp) rate, TD-042 ----------
+
+    @Test
+    fun effectiveFpsUsesTheTrueAverageForVfr() {
+        // The owner's clip: 263 frames over 8.0 s, declared
+        // 44 fps. Stamping at the derivation (32.875) keeps
+        // 8.0 s; stamping at the declaration gave 5.98 s.
+        assertEquals(32.875, SrPlan.effectiveFps(263, 8000, 44f), 0.0001)
+    }
+
+    @Test
+    fun effectiveFpsHandsTheDeclaredRateBackForCfr() {
+        assertEquals(30.0, SrPlan.effectiveFps(90, 3000, 30f), 0.0001)
+        assertEquals(24.0, SrPlan.effectiveFps(96, 4000, 24f), 0.0001)
+    }
+
+    @Test
+    fun effectiveFpsSingleFrameKeepsItsDuration() {
+        // One frame shown for the whole clip: the honest
+        // stamp is 1 / 8 s, not the declared capture rate.
+        assertEquals(0.125, SrPlan.effectiveFps(1, 8000, 44f), 0.0001)
+    }
+
+    @Test
+    fun effectiveFpsFallsBackWhenTheTruthIsMissing() {
+        // Unknown duration -> declared rate.
+        assertEquals(44.0, SrPlan.effectiveFps(263, 0, 44f), 0.0001)
+        // No frames counted -> declared rate.
+        assertEquals(24.0, SrPlan.effectiveFps(0, 8000, 24f), 0.0001)
+        // Nothing known at all -> the plan's 30 fps fallback.
+        assertEquals(30.0, SrPlan.effectiveFps(0, 0, null), 0.0001)
+        assertEquals(30.0, SrPlan.effectiveFps(10, 0, null), 0.0001)
+        assertEquals(30.0, SrPlan.effectiveFps(0, 8000, 0f), 0.0001)
+    }
+
+    @Test
+    fun effectiveFpsRejectsAnUnbelievableDerivation() {
+        // 263 frames in a reported 10 ms would mean
+        // 26,300 fps: the duration is a metadata glitch, so
+        // the declared rate is the safer stamp.
+        assertEquals(44.0, SrPlan.effectiveFps(263, 10, 44f), 0.0001)
+    }
 }
