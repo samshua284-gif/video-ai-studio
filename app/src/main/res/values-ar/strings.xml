@@ -311,4 +311,15 @@
     <string name="m7_notif_failed">فشلت المهمة.</string>
     <string name="proj_kind_upscaled">ترقية 4K</string>
     <string name="proj_kind_ai_enhanced">محسّن بالذكاء الاصطناعي</string>
+    <string name="settings_version">الإصدار %1$s</string>
+    <string name="settings_speech_title">لغة الكلام</string>
+    <string name="settings_speech_note">اللغة التي تفتح بها أداة التفريغ افتراضيًا. والمزامنة التلقائية في أداة الترجمات المرئية تقرأ الإعداد نفسه.</string>
+    <string name="settings_storage_title">التخزين</string>
+    <string name="settings_exports">التصديرات</string>
+    <string name="settings_models">النماذج على الجهاز</string>
+    <string name="settings_drafts">مسوّدات العمل</string>
+    <string name="settings_clear_exports">مسح التصديرات</string>
+    <string name="settings_clear_title">مسح التصديرات؟</string>
+    <string name="settings_clear_body">تُحذف كل الملفات في مجلد التصديرات. النسخ التي حفظتها في الاستوديو أو في التنزيلات لا تُمسّ.</string>
+    <string name="settings_cleared">مُسحت التصديرات</string>
 </resources>

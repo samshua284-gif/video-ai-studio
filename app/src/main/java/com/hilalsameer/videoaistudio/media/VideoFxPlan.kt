@@ -15,7 +15,8 @@ import kotlin.math.roundToInt
  * the source already fits the 4K box and there is nothing
  * honest to do), and the AI tool shows the frame count, the
  * output size and a time estimate, and refuses — up front,
- * with the reason — beyond the ceiling measured in TD-040.
+ * with the reason — beyond the ceiling measured in TD-040
+ * and re-derived in TD-041 (0.14.1).
  */
 
 /** 4K upscale fit: scale to fit INSIDE the 3840x2160 box. */
@@ -73,21 +74,36 @@ object SrPlan {
     /** ...at most 120 seconds of video... */
     const val MAX_DURATION_SEC = 120.0
 
-    /** ...and at most 25 input megapixel-frames in total. */
-    const val BUDGET_MP_FRAMES = 25.0
+    /**
+     * ...and at most 100 input megapixel-frames in total.
+     * TD-040 shipped 25, which the owner's first real clip
+     * (360x640, 8 s, 263 frames = 60.6 MP-frames) hit at a
+     * 108-frame cap — the refusal mechanics were right, the
+     * budget was not. TD-041 re-measured the full pipeline
+     * at exactly 360x640 (1.136 s/frame, 4.93 s per
+     * MP-frame on the host) and re-derived the budget from
+     * the estimate model below: at 100 MP-frames the worst
+     * admitted job estimates at ~25 minutes on the phone
+     * planning rate — tens of minutes, not hours — while
+     * the owner's case is admitted with headroom.
+     */
+    const val BUDGET_MP_FRAMES = 100.0
 
     /** Absolute frame cap, whatever the size. */
     const val MAX_FRAMES = 900
 
     /**
-     * Planning rate for the upfront estimate, in milliseconds
-     * per input megapixel-frame. Measured on the host in
-     * TD-040: the full pipeline (decode, inference, x4 PNG,
-     * segment encode) cost ~8.3 s per MP-frame there; a
-     * mid-range phone is planned at ~2.4x that, 20 s. The
-     * number is an estimate and the UI labels it as one.
+     * Planning rates for the upfront estimate: a two-term
+     * model fitted to the two full-pipeline host
+     * measurements — TD-040 at 320x180 (0.478 s/frame) and
+     * TD-041 at 360x640 (1.136 s/frame) give a fixed
+     * 0.259 s/frame plus 3.81 s per input megapixel-frame
+     * on the host; a mid-range phone is planned at ~2.4x
+     * that (TD-040's factor). The numbers are an estimate
+     * and the UI labels them as one.
      */
-    const val PHONE_MS_PER_MP_FRAME = 20_000.0
+    const val PHONE_FIXED_MS_PER_FRAME = 621.0
+    const val PHONE_MS_PER_MP_FRAME = 9_140.0
 
     /** Tile start positions along one axis of [length] pixels. */
     fun tileStarts(length: Int): List<Int> {
@@ -168,7 +184,8 @@ object SrPlan {
             return Result.Refused(Refusal.OVER_BUDGET, frames, maxF)
         }
         val tiles = tileStarts(width).size * tileStarts(height).size
-        val est = frames * (px / 1_000_000.0) * PHONE_MS_PER_MP_FRAME / 1000.0
+        val est = frames * (PHONE_FIXED_MS_PER_FRAME +
+            (px / 1_000_000.0) * PHONE_MS_PER_MP_FRAME) / 1000.0
         return Result.Ok(
             Plan(
                 frames = frames,

@@ -150,15 +150,21 @@ private fun FxImportBlock(state: StudioState) {
 
 /**
  * The result card both services' outputs share: the export
- * validation rows (the MediaToolScreen set) and the Save
- * that publishes to the Studio gallery + Projects.
+ * validation rows (the MediaToolScreen set), the
+ * before/after preview (0.14.1, TD-041: the MediaTools
+ * pattern — CompareTabs over the shipped ComparePlayer,
+ * reused exactly as it ships, switching between the
+ * service's prepared input file and the output), and the
+ * Save that publishes to the Studio gallery + Projects.
  */
 @Composable
-private fun FxResultCard(file: File, kind: ProjectKind, sourceName: String) {
+private fun FxResultCard(file: File, kind: ProjectKind, sourceName: String, inputFile: File?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var report by remember(file) { mutableStateOf<ValidationReport?>(null) }
     var savedToStudio by remember(file) { mutableStateOf(false) }
+    var previewProcessed by remember(file) { mutableStateOf(true) }
+    var comparePlaySignal by remember(file) { mutableStateOf(0) }
     LaunchedEffect(file) {
         report = withContext(Dispatchers.IO) { validateExport(file) }
     }
@@ -221,6 +227,21 @@ private fun FxResultCard(file: File, kind: ProjectKind, sourceName: String) {
                 )
                 FxResultRow(
                     stringResource(R.string.m2_result_path), file.absolutePath
+                )
+            }
+            if (inputFile != null && inputFile.exists()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    stringResource(R.string.m3_compare),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                CompareTabs(previewProcessed) { sel ->
+                    previewProcessed = sel; comparePlaySignal++
+                }
+                Spacer(Modifier.height(8.dp))
+                ComparePlayer(
+                    file = if (previewProcessed) file else inputFile,
+                    playSignal = comparePlaySignal
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -342,7 +363,9 @@ fun UpscaleScreen(state: StudioState, onBack: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
                 Text(stringResource(R.string.m2_cancelled))
             }
-            is UpscaleJobState.Done -> FxResultCard(j.outputFile, ProjectKind.UPSCALED, j.inputName)
+            is UpscaleJobState.Done -> FxResultCard(
+                j.outputFile, ProjectKind.UPSCALED, j.inputName, j.inputFile
+            )
             is UpscaleJobState.Failed -> FxFailedCard(j.excerpt, j.logTail)
             is UpscaleJobState.Cancelled -> {
                 Spacer(Modifier.height(16.dp))
@@ -479,7 +502,9 @@ fun EnhanceScreen(state: StudioState, onBack: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
                 Text(stringResource(R.string.m2_cancelled))
             }
-            is EnhanceJobState.Done -> FxResultCard(j.outputFile, ProjectKind.AI_ENHANCED, j.inputName)
+            is EnhanceJobState.Done -> FxResultCard(
+                j.outputFile, ProjectKind.AI_ENHANCED, j.inputName, j.inputFile
+            )
             is EnhanceJobState.Failed -> FxFailedCard(j.excerpt, j.logTail)
             is EnhanceJobState.Cancelled -> {
                 Spacer(Modifier.height(16.dp))

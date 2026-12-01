@@ -125,6 +125,18 @@ object DraftsRepository {
         } catch (e: Exception) { }
     }
 
+    /**
+     * Every file a work draft can occupy (0.14.1, TD-041) —
+     * the Settings screen measures these for its storage
+     * row, so the file names stay owned here, in one place.
+     */
+    fun draftFiles(context: Context): List<File> = listOf(
+        File(context.filesDir, TRANSCRIPTION_FILE),
+        File(context.filesDir, TRANSLATION_FILE),
+        File(context.filesDir, SUBTITLES_FILE),
+        File(context.filesDir, SUBTITLES_IMPORT_FILE)
+    )
+
     private fun write(context: Context, name: String, json: String) {
         val f = File(context.filesDir, name)
         val tmp = File(context.filesDir, name + ".tmp")

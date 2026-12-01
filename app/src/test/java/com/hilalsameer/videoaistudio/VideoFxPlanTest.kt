@@ -82,8 +82,11 @@ class VideoFxPlanTest {
 
     @Test
     fun maxFramesFollowTheBudget() {
-        assertEquals(108, SrPlan.maxFramesFor(640, 360))
-        assertEquals(434, SrPlan.maxFramesFor(320, 180))
+        // TD-041 budget: 100 MP-frames (was 25 in TD-040).
+        assertEquals(434, SrPlan.maxFramesFor(640, 360))
+        assertEquals(434, SrPlan.maxFramesFor(360, 640))
+        assertEquals(243, SrPlan.maxFramesFor(854, 480))
+        assertEquals(900, SrPlan.maxFramesFor(320, 180))
         assertEquals(900, SrPlan.maxFramesFor(100, 100))
         assertEquals(0, SrPlan.maxFramesFor(0, 100))
     }
@@ -102,8 +105,26 @@ class VideoFxPlanTest {
     fun planEstimateUsesThePhoneRate() {
         val r = SrPlan.plan(320, 180, 3000, 24f) as SrPlan.Result.Ok
         assertEquals(72, r.plan.frames)
-        // 72 frames x 0.0576 MP x 20 s per MP-frame = 82.9 s.
-        assertTrue(r.plan.estSeconds in 82.0..84.0)
+        // Two-term TD-041 model: 72 x (0.621 + 0.0576 x 9.140)
+        // = 82.6 s — the small-frame estimate the TD-040
+        // measurement supports, kept by the fitted model.
+        assertTrue(r.plan.estSeconds in 82.0..83.5)
+    }
+
+    @Test
+    fun planAdmitsTheOwnersClip() {
+        // The 0.14.0 field refusal (TD-041): 360x640, 8 s,
+        // 263 frames = 60.6 MP-frames — refused by the old
+        // 25 MP-frame budget at a 108-frame cap. Admitted
+        // now, with the estimate the new model gives it:
+        // 263 x (0.621 + 0.2304 x 9.140) = 717 s.
+        val r = SrPlan.plan(360, 640, 8000, 32.875f)
+        val ok = r as SrPlan.Result.Ok
+        assertEquals(263, ok.plan.frames)
+        assertEquals(1440, ok.plan.outWidth)
+        assertEquals(2560, ok.plan.outHeight)
+        assertEquals(18, ok.plan.tilesPerFrame)
+        assertTrue(ok.plan.estSeconds in 710.0..725.0)
     }
 
     @Test
@@ -122,10 +143,13 @@ class VideoFxPlanTest {
 
     @Test
     fun planRefusesOverBudget() {
-        val r = SrPlan.plan(640, 360, 5000, 30f) as SrPlan.Result.Refused
+        // The clearly-beyond case: the largest admitted
+        // frame for the longest admitted duration at
+        // 30 fps — 3,600 frames against a 243-frame budget.
+        val r = SrPlan.plan(854, 480, 120_000, 30f) as SrPlan.Result.Refused
         assertEquals(SrPlan.Refusal.OVER_BUDGET, r.reason)
-        assertEquals(150, r.frames)
-        assertEquals(108, r.maxFrames)
+        assertEquals(3600, r.frames)
+        assertEquals(243, r.maxFrames)
     }
 
     @Test

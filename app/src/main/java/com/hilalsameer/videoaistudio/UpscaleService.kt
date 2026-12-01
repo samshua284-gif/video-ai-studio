@@ -32,7 +32,8 @@ sealed interface UpscaleJobState {
     data object Idle : UpscaleJobState
     data object Preparing : UpscaleJobState
     data class Running(val fraction: Float) : UpscaleJobState
-    data class Done(val outputFile: File, val inputName: String) : UpscaleJobState
+    data class Done(val outputFile: File, val inputName: String, val inputFile: File) :
+        UpscaleJobState
     data class Failed(val excerpt: String, val logTail: String) : UpscaleJobState
     data object Cancelling : UpscaleJobState
     data object Cancelled : UpscaleJobState
@@ -144,7 +145,7 @@ class UpscaleService : Service() {
                 result.cancelled || cancelFlag.get() ->
                     finish(UpscaleJobState.Cancelled)
                 result.success ->
-                    finish(UpscaleJobState.Done(outFile, name))
+                    finish(UpscaleJobState.Done(outFile, name, input))
                 else -> finish(
                     UpscaleJobState.Failed(
                         MediaCommands.errorExcerpt(result.output),

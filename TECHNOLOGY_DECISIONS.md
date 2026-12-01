@@ -2812,3 +2812,124 @@ name sets (23 new m7/proj strings). No INTERNET
 permission. The first CI run under the signed
 release workflow is the remaining proof and is
 reported with the delivery.
+
+## TD-041 — 0.14.1: the three field findings on 0.14.0 (2026-12-01)
+
+THE ORDER. The owner field-tested 0.14.0 the same day and
+reported three findings, in his words: (1) «الذكاء
+الاصطناعي لايعمل» — the AI enhance refused his real clip;
+(2) «الترقيه الى 4k لاتوجد معاينه للفيديو قبل وبعد
+المعالجه» — no before/after preview after the 4K run
+(the run itself worked: 360x640 -> 1216x2160 inside the
+box, saved to the Studio gallery); (3) «مرحلة الاعدادات
+فارغه» — the Settings page was still the milestone stub.
+Exactly these three items were fixed, nothing else.
+
+ITEM A — THE CEILING, RE-DERIVED BY MEASUREMENT. His
+clip: 360x640 portrait, 8 s, 263 extracted frames =
+60.6 input megapixel-frames. The shipped plan refused
+it ("needs 263 frames, above the limit of 108 frames
+for this size") because TD-040's 25 MP-frame budget
+binds first at that size (floor(25 / 0.2304) = 108).
+The refusal mechanics were correct; the budget was
+wrong for real use. The end-to-end pipeline of TD-040
+(mt117/e2e.py, the exact tiling the app ships, the
+bundled model file — sha256 d617f4d4..., re-verified
+against the packaged .b64 asset) was re-run on the
+host at exactly 360x640 (mt118/measure360.py): 72
+frames, 18 tiles/frame; extraction 0.87 s, enhance +
+segment encode 80.43 s (of which inference alone
+19.06 s), concat + mux 0.49 s — full pipeline 81.79 s
+= 1.136 s/frame = 4.93 s per input megapixel-frame;
+inference alone 0.265 s/frame. ffprobe of the result:
+1440x2560 (exactly x4), 72 frames, 3.000 s, AAC
+present. From the two full-pipeline host points —
+TD-040's 320x180 (0.478 s/frame at 0.0576 MP) and this
+run (1.136 s/frame at 0.2304 MP) — the cost fits a
+fixed 0.259 s/frame plus 3.81 s per MP-frame. The
+budget is now 100 MP-frames: the owner's case
+(60.6 MP-frames, cap 434 frames at his size) is
+admitted with headroom, and a genuine ceiling still
+binds beyond it — the largest frame for the longest
+duration (854x480 x 120 s at 30 fps, 3,600 frames
+against a 243-frame cap) is still refused
+OVER_BUDGET, and the 854x480 / 120 s / 900-frame
+limits are unchanged. The upfront estimate switched
+to the fitted two-term model at TD-040's phone factor
+(~2.4x host): 0.621 s/frame + 9.140 s per MP-frame.
+At that rate the owner's clip estimates at ~717 s
+(~12 minutes, shown before starting, labelled an
+estimate, with frame count and output size as
+before), and the worst admitted job estimates at
+~25 minutes — tens of minutes, not hours. Model,
+tiling, chunking, cancel and both services' pipeline
+behaviour are untouched; EnhanceService's re-check
+against the extracted frame count follows the same
+SrPlan.maxFramesFor, so it admits and refuses in step
+with the plan automatically.
+
+ITEM B — BEFORE/AFTER PREVIEW, BY REUSE ONLY. Both
+services already hold the prepared local input file
+(prepareInputFile); their Done states now carry it.
+FxResultCard renders the MediaTools pattern verbatim
+on top of the result: the «compare» title, the shipped
+CompareTabs, and the shipped ComparePlayer switching
+between the input file and the output file — applied
+to both the 4K result card and the AI-enhance result
+card. ComparePlayer, every seek bar, and all preview
+playback behaviour are byte-untouched: reuse only,
+exactly as the order's hard fence required.
+
+ITEM C — A REAL SETTINGS SCREEN. Inventory of the
+shipped app's real preference/storage facts first:
+STUDIO_PREFS ("studio") holds current_uri (session
+state) and asr_lang (KEY_ASR_LANG — written by the
+transcription tool's picker, read by that tool and by
+SubtitleService's auto-sync); the correction memories
+live in their own prefs stores; on-disk stores are the
+exports directory (exportsDir), the decoded model
+files (filesDir/asr, quicksrnet_small_x4.onnx,
+gtcrn.onnx, std.rnnn, fonts), the four work-draft
+files (DraftsRepository), projects.json and
+jobqueue.json; the MT models never leave the APK
+assets. The new ui/SettingsScreen.kt shows only what
+truly wires: (a) the version the package manager
+reports for the installed build; (b) the speech-
+language default — the same five values the
+transcription picker offers, written to the same
+KEY_ASR_LANG, so changing it here changes the stored
+value the tools read (it is the value itself, not a
+copy); (c) storage usage measured live by the pure
+media/StorageStats.kt (exports / on-disk models /
+drafts), with a working clear-exports action behind
+a confirmation — the sweep deletes the exports
+folder's contents only; copies saved to the Studio
+gallery or Downloads live elsewhere and are never
+touched. DraftsRepository grew one accessor
+(draftFiles) so the draft file names stay owned in
+one place. Deliberately excluded, with reasons: the
+correction memories (working data the correction
+stations manage in place — a global wipe was never
+asked for), current_uri (session state, not a
+setting), Projects and the job queue (managed on
+their own screens), and the cache (transient and
+OS-managed). No fake toggles, no decorative rows.
+Dashboard index 13 now routes to this screen; the
+«تُبنى هذه الأداة في المرحلة ٩» stub no longer
+appears for Settings (ToolStatusScreen remains only
+as the fallback for an out-of-range index).
+
+PROOFS. Type-check: all 60 main sources + generated
+R.java, 0 errors (5 warnings, all pre-existing); the
+test source set (27 files) compiles clean. Host unit
+suite OK (206 tests) = 201 at 0.14.0 + planAdmits-
+TheOwnersClip + the two re-derived budget/estimate
+tests updated + 4 new StorageStatsTest cases. aapt2
+compiles and links both strings files and the
+manifest; parity 318/318 with identical name sets
+(11 new settings strings). Manifest unchanged — no
+INTERNET permission. Scope fences held: no other
+tool touched; the AI model and pipeline unchanged
+beyond the plan's budget/estimate; ComparePlayer
+untouched. The signed CI run is reported with the
+delivery.

@@ -311,4 +311,15 @@
     <string name="m7_notif_failed">The job failed.</string>
     <string name="proj_kind_upscaled">4K upscale</string>
     <string name="proj_kind_ai_enhanced">AI enhanced</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_speech_title">Speech language</string>
+    <string name="settings_speech_note">The default the transcription tool opens with. The subtitles auto-sync reads the same setting.</string>
+    <string name="settings_storage_title">Storage</string>
+    <string name="settings_exports">Exports</string>
+    <string name="settings_models">Models on the device</string>
+    <string name="settings_drafts">Work drafts</string>
+    <string name="settings_clear_exports">Clear exports</string>
+    <string name="settings_clear_title">Clear exports?</string>
+    <string name="settings_clear_body">Every file in the exports folder is deleted. Copies you saved to the Studio gallery or to Downloads are not touched.</string>
+    <string name="settings_cleared">Exports cleared</string>
 </resources>

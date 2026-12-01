@@ -39,8 +39,9 @@ sealed interface EnhanceJobState {
     data class Extracting(val fraction: Float) : EnhanceJobState
     data class Enhancing(val done: Int, val total: Int) : EnhanceJobState
     data object Assembling : EnhanceJobState
-    data class Done(val outputFile: File, val inputName: String, val frames: Int) :
-        EnhanceJobState
+    data class Done(
+        val outputFile: File, val inputName: String, val frames: Int, val inputFile: File
+    ) : EnhanceJobState
     data class Failed(val excerpt: String, val logTail: String) : EnhanceJobState
     data object Cancelling : EnhanceJobState
     data object Cancelled : EnhanceJobState
@@ -323,7 +324,7 @@ class EnhanceService : Service() {
                 mux.cancelled || cancelFlag.get() ->
                     finish(EnhanceJobState.Cancelled)
                 mux.success ->
-                    finish(EnhanceJobState.Done(outFile, name, frameFiles.size))
+                    finish(EnhanceJobState.Done(outFile, name, frameFiles.size, input))
                 else -> finish(
                     EnhanceJobState.Failed(
                         MediaCommands.errorExcerpt(mux.output),

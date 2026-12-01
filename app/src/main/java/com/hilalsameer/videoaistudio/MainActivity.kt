@@ -92,6 +92,7 @@ import com.hilalsameer.videoaistudio.ui.BatchScreen
 import com.hilalsameer.videoaistudio.ui.EnhanceScreen
 import com.hilalsameer.videoaistudio.ui.MediaToolScreen
 import com.hilalsameer.videoaistudio.ui.QueueScreen
+import com.hilalsameer.videoaistudio.ui.SettingsScreen
 import com.hilalsameer.videoaistudio.ui.ProjectsScreen
 import com.hilalsameer.videoaistudio.ui.SubtitlesToolScreen
 import com.hilalsameer.videoaistudio.ui.ToolKind
@@ -209,8 +210,8 @@ fun StudioApp() {
         }
         composable("tool/{idx}") { entry ->
             val idx = entry.arguments?.getString("idx")?.toIntOrNull() ?: 0
-            // Milestone 2 tools are real screens; the rest keep the
-            // honest milestone-status screen until their milestone lands.
+            // Every dashboard index routes to its real screen
+            // (the last stub, Settings, landed in 0.14.1).
             when (idx) {
                 0 -> EnhanceScreen(state, onBack = { nav.popBackStack() })
                 1 -> UpscaleScreen(state, onBack = { nav.popBackStack() })
@@ -228,6 +229,10 @@ fun StudioApp() {
                     onBack = { nav.popBackStack() },
                     onSettings = { nav.navigate("tool/13") }
                 )
+                // 0.14.1 (TD-041): Settings is a real screen
+                // now; the stub remains only for an index
+                // outside the dashboard's own list.
+                13 -> SettingsScreen(onBack = { nav.popBackStack() })
                 else -> ToolStatusScreen(tool = TOOLS[idx], onBack = { nav.popBackStack() })
             }
         }
