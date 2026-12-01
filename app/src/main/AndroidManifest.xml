@@ -53,6 +53,14 @@
             android:name=".QueueService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".UpscaleService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".EnhanceService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 
 </manifest>

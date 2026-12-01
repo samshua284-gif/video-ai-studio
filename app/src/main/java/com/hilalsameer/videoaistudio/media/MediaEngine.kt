@@ -78,6 +78,70 @@ object MediaCommands {
     }
 
     /**
+     * 4K upscale (0.14.0, TD-040): scale to the explicit target
+     * [Upscale4kPlan] computed — the fit decision lives in
+     * Kotlin, not in a filter expression (the compress lesson:
+     * no commas inside filter values here at all; the lanczos
+     * flag hangs off a colon). Same encode family as the other
+     * video tools: libx264 veryfast CRF 20, AAC 160k.
+     */
+    fun upscale4k(input: String, output: String, targetW: Int, targetH: Int): Array<String> =
+        arrayOf(
+            "-y", "-i", input,
+            "-vf", "scale=$targetW:$targetH:flags=lanczos",
+            "-codec:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-codec:a", "aac", "-b:a", "160k",
+            output
+        )
+
+    /** AI enhance step 1 (TD-040): every frame out as a PNG. */
+    fun extractFrames(input: String, pattern: String): Array<String> =
+        arrayOf("-y", "-i", input, "-vsync", "0", pattern)
+
+    /**
+     * AI enhance step 3 (TD-040): one chunk of enhanced PNGs
+     * becomes one near-lossless segment (CRF 18) at the
+     * source frame rate; segments are concatenated losslessly
+     * afterwards, so the quality cost is paid once.
+     */
+    fun encodeSrSegment(pattern: String, fps: Double, output: String): Array<String> =
+        arrayOf(
+            "-y", "-framerate", sec(fps), "-i", pattern,
+            "-codec:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-pix_fmt", "yuv420p",
+            output
+        )
+
+    /** AI enhance step 4 (TD-040): join the segments, stream copy. */
+    fun concatSegments(listFile: String, output: String): Array<String> =
+        arrayOf(
+            "-y", "-f", "concat", "-safe", "0", "-i", listFile,
+            "-codec", "copy",
+            output
+        )
+
+    /**
+     * AI enhance step 5 (TD-040): the reassembled video takes
+     * the ORIGINAL audio from the source (same mux shape as
+     * remuxEnhanced: video copied, audio AAC 160k, -shortest).
+     * A silent source muxes video-only.
+     */
+    fun muxSrAudio(
+        videoOnly: String, source: String, output: String, hasAudio: Boolean
+    ): Array<String> =
+        if (hasAudio) {
+            arrayOf(
+                "-y", "-i", videoOnly, "-i", source,
+                "-map", "0:v", "-map", "1:a",
+                "-codec:v", "copy", "-codec:a", "aac", "-b:a", "160k",
+                "-shortest",
+                output
+            )
+        } else {
+            arrayOf("-y", "-i", videoOnly, "-codec", "copy", output)
+        }
+
+    /**
      * Denoise modes: (noise reduction dB, noise floor dB, tracking).
      * afftdn's nf range in FFmpeg 6.0 is [-80, -20] — the first field
      * build used -14 for Strong and the filter refused it (owner's

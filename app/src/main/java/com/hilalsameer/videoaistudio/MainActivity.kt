@@ -89,6 +89,7 @@ import com.hilalsameer.videoaistudio.data.inspectVideo
 import com.hilalsameer.videoaistudio.ui.AudioKind
 import com.hilalsameer.videoaistudio.ui.AudioToolScreen
 import com.hilalsameer.videoaistudio.ui.BatchScreen
+import com.hilalsameer.videoaistudio.ui.EnhanceScreen
 import com.hilalsameer.videoaistudio.ui.MediaToolScreen
 import com.hilalsameer.videoaistudio.ui.QueueScreen
 import com.hilalsameer.videoaistudio.ui.ProjectsScreen
@@ -96,6 +97,7 @@ import com.hilalsameer.videoaistudio.ui.SubtitlesToolScreen
 import com.hilalsameer.videoaistudio.ui.ToolKind
 import com.hilalsameer.videoaistudio.ui.TranscribeToolScreen
 import com.hilalsameer.videoaistudio.ui.TranslateToolScreen
+import com.hilalsameer.videoaistudio.ui.UpscaleScreen
 import com.hilalsameer.videoaistudio.ui.GoldButton
 import com.hilalsameer.videoaistudio.ui.StudioTokens
 import com.hilalsameer.videoaistudio.ui.VideoAIStudioTheme
@@ -106,8 +108,13 @@ import kotlinx.coroutines.withContext
 data class Tool(val titleRes: Int, val milestone: Int)
 
 val TOOLS = listOf(
-    Tool(R.string.tool_enhance, 7),
-    Tool(R.string.tool_4k, 7),
+    // 0.14.0 (TD-040): Milestone 7 is real now — the AI
+    // enhancement (a genuine x4 neural network, proven
+    // against Lanczos before it shipped) and the 4K
+    // upscale — so, like Projects, their milestone tags
+    // are gone (milestone 0 renders no tag).
+    Tool(R.string.tool_enhance, 0),
+    Tool(R.string.tool_4k, 0),
     Tool(R.string.tool_noise, 3),
     Tool(R.string.tool_mp3, 2),
     Tool(R.string.tool_transcribe, 4),
@@ -205,6 +212,8 @@ fun StudioApp() {
             // Milestone 2 tools are real screens; the rest keep the
             // honest milestone-status screen until their milestone lands.
             when (idx) {
+                0 -> EnhanceScreen(state, onBack = { nav.popBackStack() })
+                1 -> UpscaleScreen(state, onBack = { nav.popBackStack() })
                 3 -> MediaToolScreen(ToolKind.EXTRACT, state, onBack = { nav.popBackStack() })
                 7 -> MediaToolScreen(ToolKind.COMPRESS, state, onBack = { nav.popBackStack() })
                 8 -> MediaToolScreen(ToolKind.TRIM, state, onBack = { nav.popBackStack() })

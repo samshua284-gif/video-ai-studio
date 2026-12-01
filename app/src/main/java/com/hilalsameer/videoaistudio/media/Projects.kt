@@ -17,7 +17,11 @@ package com.hilalsameer.videoaistudio.media
  * or a plain file path. The store itself never touches the file
  * system; existence checks and opening live in the UI layer.
  */
-enum class ProjectKind { MP3, TRANSCRIPT, TRANSLATION, ENHANCED, TRIM, COMPRESS, SUBTITLED }
+enum class ProjectKind {
+    MP3, TRANSCRIPT, TRANSLATION, ENHANCED, TRIM, COMPRESS, SUBTITLED,
+    // 0.14.0 (TD-040): the two Milestone-7 outputs.
+    UPSCALED, AI_ENHANCED
+}
 
 data class ProjectEntry(
     val id: String,

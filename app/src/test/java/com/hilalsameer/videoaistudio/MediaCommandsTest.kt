@@ -183,6 +183,69 @@ class MediaCommandsTest {
         assertTrue(!plain.contains("eval=frame"))
     }
 
+    // ---------- Milestone 7 (0.14.0, TD-040) ----------
+
+    @Test
+    fun upscale4kScalesAfterInputWithLanczos() {
+        val args = MediaCommands.upscale4k("in.mp4", "out.mp4", 3840, 2160)
+        // Argument ORDER is asserted, not just presence (the
+        // compress lesson): -vf must sit immediately after -i input.
+        assertEquals("-i", args[1])
+        assertEquals("in.mp4", args[2])
+        assertEquals("-vf", args[3])
+        assertEquals("scale=3840:2160:flags=lanczos", args[4])
+        val joined = args.joinToString(" ")
+        assertTrue(joined.contains("libx264"))
+        assertTrue(joined.contains("-crf 20"))
+        assertTrue(joined.contains("-codec:a aac"))
+        assertTrue(joined.contains("160k"))
+        assertEquals("out.mp4", args.last())
+    }
+
+    @Test
+    fun extractFramesUsesPassthroughVsync() {
+        val args = MediaCommands.extractFrames("in.mp4", "frames/f%05d.png")
+        assertEquals("frames/f%05d.png", args.last())
+        val v = args.indexOf("-vsync")
+        assertTrue(v > 0)
+        assertEquals("0", args[v + 1])
+    }
+
+    @Test
+    fun encodeSrSegmentRatesBeforeInput() {
+        val args = MediaCommands.encodeSrSegment("chunk/e%05d.png", 24.0, "seg.mp4")
+        val fr = args.indexOf("-framerate")
+        val input = args.indexOf("-i")
+        assertTrue(fr in 0 until input)
+        assertEquals("24.000", args[fr + 1])
+        assertTrue(args.joinToString(" ").contains("-crf 18"))
+        assertEquals("seg.mp4", args.last())
+    }
+
+    @Test
+    fun concatSegmentsCopiesStreams() {
+        val args = MediaCommands.concatSegments("list.txt", "joined.mp4")
+        val joined = args.joinToString(" ")
+        assertTrue(joined.contains("-f concat"))
+        assertTrue(joined.contains("-safe 0"))
+        assertTrue(joined.contains("-codec copy"))
+        assertEquals("joined.mp4", args.last())
+    }
+
+    @Test
+    fun muxSrAudioMapsVideoThenOriginalAudio() {
+        val args = MediaCommands.muxSrAudio("video.mp4", "source.mp4", "out.mp4", true)
+        val joined = args.joinToString(" ")
+        assertTrue(joined.contains("-map 0:v"))
+        assertTrue(joined.contains("-map 1:a"))
+        assertTrue(joined.contains("-codec:v copy"))
+        assertTrue(joined.contains("-shortest"))
+        assertEquals("out.mp4", args.last())
+        val silent = MediaCommands.muxSrAudio("video.mp4", "source.mp4", "out.mp4", false)
+        assertEquals(1, silent.count { it == "-i" })
+        assertTrue(silent.joinToString(" ").contains("-codec copy"))
+    }
+
     @Test
     fun trimRangeValidation() {
         assertNull(MediaCommands.trimRangeError(0.0, 10.0, 60.0))

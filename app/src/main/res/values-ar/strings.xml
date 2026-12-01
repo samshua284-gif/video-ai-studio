@@ -288,4 +288,27 @@
     <string name="m8_notif_running">جارٍ معالجة القائمة…</string>
     <string name="m8_notif_progress">المهمة %1$d من %2$d — ‏%3$d%%</string>
     <string name="m8_notif_done">انتهت القائمة: %1$d ناجحة، %2$d فاشلة.</string>
+    <string name="m7_hint_4k">ملاحظة صادقة: تُكبَّر الصورة لتناسب إطار 4K بتحجيم لانكزوس عالي الجودة. الأبعاد تكبر — أما التفاصيل فلا تُخترع.</string>
+    <string name="m7_already_4k">هذا الفيديو يناسب إطار 4K أصلًا (%1$d×%2$d)، فلا شيء يُرقّى.</string>
+    <string name="m7_target">حجم الإخراج: %1$d×%2$d — داخل 3840×2160 مع الحفاظ على نسبة العرض.</string>
+    <string name="m7_run_upscale">الترقية إلى 4K</string>
+    <string name="m7_hint_sr">شبكة عصبية حقيقية (QuickSRNet، ×4) تُحسّن كل إطار على هذا الجهاز — بلا إنترنت. وهي بطيئة بطبيعتها: الخطة أدناه هي الحقيقة قبل أن تبدأ، ويمكنك الإلغاء في أي وقت.</string>
+    <string name="m7_plan_frames">الإطارات المطلوب تحسينها: %1$d</string>
+    <string name="m7_plan_output">حجم الإخراج: %1$d×%2$d (×4)</string>
+    <string name="m7_plan_estimate">الوقت المقدَّر على هاتف معتاد: نحو %1$d دقيقة</string>
+    <string name="m7_refused_big">أكبر مما تتحمله أداة التحسين إطارًا بإطار: يجب ألا يتجاوز الإدخال 854×480. أما أداة الترقية إلى 4K فتستطيع تكبير هذا الفيديو.</string>
+    <string name="m7_refused_long">أطول مما تسمح به أداة التحسين: %1$d ثانية كحد أقصى.</string>
+    <string name="m7_refused_budget">هذا المقطع يحتاج %1$d إطارًا، فوق حدّ %2$d إطارًا لهذا الحجم. قصّه أقصر أولًا ثم حسّنه.</string>
+    <string name="m7_run_enhance">بدء التحسين بالذكاء الاصطناعي</string>
+    <string name="m7_phase_extract">جارٍ استخراج الإطارات…</string>
+    <string name="m7_phase_enhance">جارٍ تحسين الإطار %1$d من %2$d</string>
+    <string name="m7_phase_assemble">جارٍ إعادة تجميع الفيديو…</string>
+    <string name="m7_notif_channel_up">الترقية إلى 4K</string>
+    <string name="m7_notif_channel_sr">تحسين الفيديو بالذكاء الاصطناعي</string>
+    <string name="m7_notif_running">جارٍ العمل…</string>
+    <string name="m7_notif_progress">‏%1$d%%</string>
+    <string name="m7_notif_done">انتهى — افتح التطبيق لحفظ النتيجة.</string>
+    <string name="m7_notif_failed">فشلت المهمة.</string>
+    <string name="proj_kind_upscaled">ترقية 4K</string>
+    <string name="proj_kind_ai_enhanced">محسّن بالذكاء الاصطناعي</string>
 </resources>

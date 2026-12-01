@@ -2663,3 +2663,152 @@ Manifest gains only the QueueService declaration; no
 INTERNET permission. The first CI run under the signed
 release workflow is the remaining proof and is reported
 with the delivery.
+
+## TD-040 — Milestone 7: AI enhancement + 4K upscale (0.14.0, 2026-12-01)
+
+THE ORDER. The owner closed the editor with "finish the
+rest today": the last two placeholder cards — AI video
+enhancement (dashboard index 0) and 4K upscale (index 1)
+— become real, with the honest limits disclosed to and
+accepted by him that morning written into the tools
+themselves. Scope fences held throughout: no seek-bar,
+ComparePlayer or preview changes; no change to any
+existing tool, auto-sync, transcription, translation,
+the burn, or the queue; no INTERNET permission; the M7
+dashboard tags are removed for exactly what shipped.
+
+THE PROOF GATE (measured BEFORE any app code, on this
+throttled host: 1.5 shared CPUs, ffmpeg 8.1.2, ONNX
+Runtime). The AI card ships only if a small genuine
+super-resolution network beats a plain Lanczos upscale
+measurably on real frames. Three candidates were tried:
+
+(1) FSRCNN x2 (Saafke/FSRCNN_Tensorflow, Apache-2.0;
+38,973 B .pb converted to ONNX via tf2onnx, conversion
+verified numerically against the TF original, max abs
+diff 0.0003). Y-channel PSNR vs the Lanczos upscale of
+the same frame: test pattern -2.08 dB, synthetic detail
+-0.42 dB, real photograph -0.96 dB — WORSE than Lanczos
+on every content type, under both PIL-bicubic and
+ffmpeg-bicubic degradations. The checkpoint is
+undertrained (the OpenCV tutorial itself notes the
+brief training). REJECTED on measurement.
+
+(2) ESPCN x2 (fannymonori/TF-ESPCN, Apache-2.0). As
+converted it produced 5 dB garbage — unusable.
+REJECTED.
+
+(3) QuickSRNetSmall x4 (Qualcomm AI Hub Models release
+v0.67.0 float ONNX asset; licence BSD-3-Clause at every
+link of the chain: the HF repo tag, the
+qualcomm/ai-hub-models repo, and the trained weights'
+origin, quic/aimet-model-zoo's LICENSE.md). Fixed
+shape: 1x3x128x128 RGB in [0,1] ("image") to 1x3x512x512
+("upscaled_image"). The release ships the weights as an
+external data file; they were inlined into a single
+self-contained ONNX (153,940 B, sha256
+d617f4d4d7a7956bb54fb549be62c4477f68fd4c87b755933d376fa0c67dfb17)
+and the inlined file's outputs verified BIT-IDENTICAL
+to the upstream asset. RGB-PSNR vs Lanczos x4, native
+protocol: test pattern +0.13 dB, synthetic detail
++0.29 dB, real photograph +0.42 dB — positive on every
+frame. PASSED, and it is the model the APK bundles
+(assets/quicksrnet_small_x4.onnx.b64, decoded on first
+use like gtcrn.onnx.b64; the BSD-3 text ships beside it
+as assets/QUICKSRNET-LICENSE.txt). The bundled asset
+was re-hashed after packaging: identical sha256.
+
+TIMING (same host). One 128x128 tile: 21.5 ms. A
+320x180 frame (6 tiles): ~105 ms inference-only,
+~478 ms/frame for the FULL pipeline (decode, inference,
+x4 PNG write, segment encode) measured in the
+end-to-end run below. A 640x360 frame (18 tiles):
+624 ms inference-only. The upfront estimate plans a
+mid-range phone at 20 s per input megapixel-frame
+(the host's full-pipeline 8.3 s x ~2.4), and the UI
+labels it an estimate.
+
+END-TO-END HOST PROOF with the bundled file: a 3 s
+320x180 @24 fps clip with tone audio was extracted to
+72 PNG frames, tile-enhanced (the exact SrPlan tiling
+the app ships), encoded in 24-frame segments
+(libx264 CRF 18), concatenated by stream copy and
+muxed with the original audio. ffprobe of the result:
+1280x720 (exactly x4), 72 frames, 3.000 s, AAC audio
+present.
+
+THE CEILING (from the measurements, enforced in the
+pure plan and re-checked in the service against the
+extracted frame count, the ground truth): input at
+most 854x480 px and 120 s; at most 25 input
+megapixel-frames and at most 900 frames. At the budget
+edge that is ~4.5 s of 640x360 @24 fps or ~18 s of
+320x180 @24 fps, an estimated ~8 minutes on a typical
+phone worst case — shown BEFORE starting, with cancel
+available throughout. Beyond the ceiling the tool
+refuses with the reason on screen and suggests the
+trim tool or the 4K upscale instead of starting a job
+that cannot finish sanely.
+
+KNOWN LIMITS, stated plainly. Frame timing is rebuilt
+at a constant rate (the source's declared fps), so a
+strongly variable-frame-rate recording can drift
+against its audio; the x4 output of a large input is
+heavy to encode, which is why the ceiling exists; the
+measured gain over Lanczos is real but modest
+(+0.13..+0.42 dB) — the card's hint says the network
+is real and slow, not magic.
+
+THE DESIGN. (1) The 4K tool: media/VideoFxPlan.kt
+(Upscale4kPlan, pure) fits the source inside
+3840x2160 by its limiting dimension — one scale factor,
+aspect preserved, never a crop — with even-dimension
+targets for libx264; a source that already fits the
+box returns null and the screen says so instead of
+faking an upscale. MediaCommands.upscale4k runs the
+house encode family (libx264 veryfast CRF 20, AAC
+160k, scale decided in Kotlin per the compress
+lesson) inside UpscaleService (the SubtitleService
+pattern: foreground dataSync service, wake lock,
+progress notification, instant cancel). The card's
+hint line is honest in both languages: dimensions
+grow, detail is not invented. (2) The AI tool:
+media/SrEngine.kt runs the bundled network through
+the shipped ONNX Runtime (4 intra-op threads) over
+overlapping 128x128 tiles (stride 120, 4 LR px seam
+drop); SrPlan.keepRange partitions the output axis
+exactly — proven by a property test over ten axis
+lengths — and frames smaller than a tile are
+edge-padded and cropped by the same ranges.
+EnhanceService runs the proven pipeline: extract
+PNGs, enhance in 24-frame chunks (each chunk encoded
+to a CRF 18 segment and its PNGs deleted, so disk
+stays bounded), concat by stream copy, mux the
+original audio (MediaCommands.muxSrAudio). Cancel is
+checked between frames, not just between FFmpeg runs.
+(3) Both services stop at the exports directory;
+publishing to the Studio gallery and registering the
+Project (new kinds UPSCALED and AI_ENHANCED, with
+Projects-screen icon and label branches) happen only
+on Save — the standing manual-save rule. Dashboard
+milestone tags for both cards removed (7 -> 0).
+
+THE PROOFS (host, this sandbox; Gradle cannot run
+here). Full type-check of all 58 main sources plus
+the generated R.java (embeddable Kotlin 2.0.21 +
+embeddable Compose plugin): 0 errors (5 warnings,
+all pre-existing). Test source set (26 files)
+compiles clean. Full host unit suite: OK (201
+tests) — the 183 of 0.13.0 plus 18 new: 13
+VideoFxPlanTest (fit geometry incl. portrait and
+already-fitting, tile starts, the partition property,
+budget math, all three refusals, the estimate rate)
+and 5 MediaCommandsTest additions (argument ORDER
+for the upscale, frame extraction, segment encode,
+concat, and the audio mux). aapt2 compiles and links
+both strings files and the manifest (two new service
+declarations); strings parity 307/307 with identical
+name sets (23 new m7/proj strings). No INTERNET
+permission. The first CI run under the signed
+release workflow is the remaining proof and is
+reported with the delivery.

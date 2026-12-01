@@ -288,4 +288,27 @@
     <string name="m8_notif_running">Processing the queue…</string>
     <string name="m8_notif_progress">Job %1$d of %2$d — %3$d%%</string>
     <string name="m8_notif_done">Queue finished: %1$d done, %2$d failed.</string>
+    <string name="m7_hint_4k">Honest note: the picture is enlarged to fit inside the 4K box with high-quality Lanczos scaling. The dimensions grow — detail is not invented.</string>
+    <string name="m7_already_4k">This video already fits the 4K box (%1$d×%2$d), so there is nothing to upscale.</string>
+    <string name="m7_target">Output size: %1$d×%2$d — fits inside 3840×2160, aspect ratio preserved.</string>
+    <string name="m7_run_upscale">Upscale to 4K</string>
+    <string name="m7_hint_sr">A real neural network (QuickSRNet, ×4) enhances every frame on this device — no internet. It is slow by nature: the plan below is the truth before you start, and you can cancel at any time.</string>
+    <string name="m7_plan_frames">Frames to enhance: %1$d</string>
+    <string name="m7_plan_output">Output size: %1$d×%2$d (×4)</string>
+    <string name="m7_plan_estimate">Estimated time on a typical phone: about %1$d minutes</string>
+    <string name="m7_refused_big">Too large for frame-by-frame AI enhancement: the input must be at most 854×480. The 4K upscale tool can still enlarge this video.</string>
+    <string name="m7_refused_long">Too long for AI enhancement: at most %1$d seconds of video.</string>
+    <string name="m7_refused_budget">This clip needs %1$d frames, beyond the limit of %2$d frames for this size. Trim it shorter first, then enhance.</string>
+    <string name="m7_run_enhance">Start AI enhancement</string>
+    <string name="m7_phase_extract">Extracting frames…</string>
+    <string name="m7_phase_enhance">Enhancing frame %1$d of %2$d</string>
+    <string name="m7_phase_assemble">Reassembling the video…</string>
+    <string name="m7_notif_channel_up">4K upscale</string>
+    <string name="m7_notif_channel_sr">AI video enhancement</string>
+    <string name="m7_notif_running">Working…</string>
+    <string name="m7_notif_progress">%1$d%%</string>
+    <string name="m7_notif_done">Finished — open the app to save the result.</string>
+    <string name="m7_notif_failed">The job failed.</string>
+    <string name="proj_kind_upscaled">4K upscale</string>
+    <string name="proj_kind_ai_enhanced">AI enhanced</string>
 </resources>

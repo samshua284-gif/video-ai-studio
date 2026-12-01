@@ -26,10 +26,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
@@ -320,6 +322,8 @@ private fun kindVisual(kind: ProjectKind): Pair<ImageVector, Color> = when (kind
     ProjectKind.TRIM -> Icons.Filled.ContentCut to Color(0xFFEF5350)
     ProjectKind.COMPRESS -> Icons.Filled.Compress to Color(0xFF3DDC84)
     ProjectKind.SUBTITLED -> Icons.Filled.Subtitles to Color(0xFFBA68C8)
+    ProjectKind.UPSCALED -> Icons.Filled.HighQuality to Color(0xFF4FC3F7)
+    ProjectKind.AI_ENHANCED -> Icons.Filled.AutoAwesome to Color(0xFFFFD54F)
 }
 
 private fun kindLabelRes(kind: ProjectKind): Int = when (kind) {
@@ -330,6 +334,8 @@ private fun kindLabelRes(kind: ProjectKind): Int = when (kind) {
     ProjectKind.TRIM -> R.string.proj_kind_trim
     ProjectKind.COMPRESS -> R.string.proj_kind_compress
     ProjectKind.SUBTITLED -> R.string.proj_kind_subtitled
+    ProjectKind.UPSCALED -> R.string.proj_kind_upscaled
+    ProjectKind.AI_ENHANCED -> R.string.proj_kind_ai_enhanced
 }
 
 /** Does the output behind a locator still exist? */
