@@ -17,8 +17,8 @@ android {
         applicationId = "com.hilalsameer.videoaistudio"
         minSdk = 26
         targetSdk = 34
-        versionCode = 63
-        versionName = "0.11.5"
+        versionCode = 64
+        versionName = "0.12.0"
         ndk {
             // FFmpegKit ships four ABIs; his devices are ARM — keep the
             // APK lean and skip x86/x86_64 (TD-001).
@@ -26,9 +26,40 @@ android {
         }
     }
 
+    // M9 (TD-038): fixed release signing. The keystore itself
+    // never enters the repo: CI decodes it from a repository
+    // secret into a temp file and passes its path and password
+    // through these two environment variables. When they are
+    // absent — every local build and the current debug
+    // workflow — no release signing config exists and nothing
+    // changes at all.
+    val releaseKsFile = System.getenv("VAS_KEYSTORE_FILE")
+    val releaseKsPassword = System.getenv("VAS_KEYSTORE_PASSWORD")
+    val hasReleaseKey = !releaseKsFile.isNullOrEmpty() &&
+        !releaseKsPassword.isNullOrEmpty()
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(releaseKsFile!!)
+                storePassword = releaseKsPassword
+                keyAlias = "vas"
+                keyPassword = releaseKsPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // Signing is this milestone, shrinking is not: the
+            // native engines (sherpa-onnx JNI, FFmpegKit) and
+            // the WebView translation bridge lean on reflection
+            // and exact class/member names, so minify stays off
+            // (TD-038).
             isMinifyEnabled = false
+            if (hasReleaseKey) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {

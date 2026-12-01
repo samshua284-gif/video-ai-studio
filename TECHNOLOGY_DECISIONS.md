@@ -2472,3 +2472,101 @@ only the owner's phone can prove: the burned film
 full screen, in portrait and in landscape and across a
 mid-play rotation, reaches every edge with no strip of
 the app anywhere.
+
+## TD-038 — Milestone 9: fixed release signing (0.12.0, 2026-12-01)
+
+(TD-037 does not appear in this file; the number for this
+decision was assigned as TD-038.)
+
+THE PROBLEM. Every CI build so far is debug-signed, and a
+GitHub Actions runner mints a fresh debug key on each run —
+so no build's signature ever matches the previous build's,
+and Android refuses every update install. The owner's only
+path to a new version has been uninstall-first, which wipes
+the app's private storage: both correction memories and
+every work draft. That tax was paid at every single
+delivery of the 0.11.x line.
+
+THE DECISION. One fixed release key for the life of the
+app, generated and held on this machine only, under the
+same discipline as the owner's other projects: the
+keystore (android/vas-release.keystore, alias "vas",
+RSA 2048, validity 10000 days) and its password
+(android/keystore-password.txt, one random password for
+store and key) live in the local tree and NEVER enter the
+repo — no push set contains them, in any encoding. The
+certificate's SHA-256 fingerprint is
+9E:1C:66:E7:9F:6D:46:70:41:96:E1:44:05:9B:76:B7:0D:84:
+61:B0:CD:95:44:C6:3C:72:F6:0B:D6:60:B4:FB.
+
+THE WIRING (app/build.gradle.kts, the only code change).
+Two environment variables — VAS_KEYSTORE_FILE and
+VAS_KEYSTORE_PASSWORD — are read at the top of the
+android block. Only when BOTH are present and non-empty
+is a "release" signing config created (storeFile from the
+path, alias "vas", the one password for store and key)
+and applied to the release build type. When they are
+absent — every local build and the current debug
+workflow — no signing config exists, the release type is
+exactly what it was, and this push changes nothing that
+any existing build path can observe. No app code, no
+strings, no manifest: parity stays 261/261 and the
+manifest keeps no INTERNET permission.
+
+MINIFY. Release minify was already off and stays off.
+Signing is this milestone; shrinking is not: the native
+engines (sherpa-onnx through JNI, FFmpegKit) and the
+WebView translation bridge lean on reflection and exact
+class and member names, and an R8 pass is a field risk
+this milestone does not need and the owner did not order.
+
+THE CI SIDE (owner-pasted kit, by design outside the
+repo until the owner pastes it). The connector cannot
+push workflow files (403), so the replacement build.yml
+was prepared as a paste kit (~/workspace/vas-m9-kit/:
+build.yml, keystore-b64.txt, INSTRUCTIONS-AR.md). It
+preserves the current workflow step for step — same
+triggers, checkout, JDK 17 setup, Gradle 8.9 setup,
+testDebugUnitTest, artifact named "apk" — and changes
+only the signing plumbing: a step decodes the secret
+VAS_KEYSTORE_B64 into $RUNNER_TEMP/vas-release.keystore;
+the build step gains the two env vars (the password from
+the secret VAS_KEYSTORE_PASSWORD) and builds
+assembleRelease instead of assembleDebug; a verification
+step runs apksigner verify --print-certs on the release
+APK and echoes the signer SHA-256 into the run log so it
+can be checked against the fingerprint above; the upload
+path points at app-release.apk. The owner creates the
+two secrets and pastes the file himself, in the web UI.
+
+VERIFICATION (what this sandbox can and cannot prove).
+Gradle cannot run here (the sandbox intercepts loopback
+TCP), so no gradle build is claimed. Proven locally:
+keytool lists the keystore with the password from the
+file (one entry, alias "vas", the fingerprint above);
+the kit's base64 decodes to a byte-identical keystore
+(SHA-256 503740132fc3b41d5bc4fea39d22ce812540acd3fb0d
+ffc96d83fc8c588a0bd0) and that decoded copy opens with
+the same password showing the same fingerprint; the
+build.gradle.kts diff is exactly three hunks (version
+64 / "0.12.0", the env read + signingConfigs block
+placed before buildTypes so getByName resolves, the
+conditional apply in the release type) with balanced
+braces and the conditional wiring re-read twice; the kit
+workflow parses as valid YAML and its non-signing steps
+compare identical to the current workflow's, step for
+step. NOT verified until the owner pastes the kit and a
+run completes: that CI assembles and signs the release
+APK with this key — the run log's apksigner step is the
+proof, and its digest must equal the fingerprint above.
+
+THE ONE FINAL UNINSTALL. The first release-signed build
+still differs in signature from the debug-signed 0.11.5
+on the owner's phone, so it too needs one uninstall
+first, with the usual wipe. That is the last one: from
+0.12.0 onward every build carries the same signature and
+installs over its predecessor, memories and drafts
+intact. If the key were ever lost, updates would be
+impossible — the keystore and its password stay backed
+up on this machine, and the password is relayed to the
+owner once, for his secret, through the main chat only.
