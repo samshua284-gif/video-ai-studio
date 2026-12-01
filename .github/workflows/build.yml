@@ -9,6 +9,18 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
-      - run: gradle :app:assembleDebug :app:testDebugUnitTest
+      - name: Decode the release keystore from its secret
+        run: printf '%s' "${{ secrets.VAS_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/vas-release.keystore"
+      - run: gradle :app:assembleRelease :app:testDebugUnitTest
+        env:
+          VAS_KEYSTORE_FILE: ${{ runner.temp }}/vas-release.keystore
+          VAS_KEYSTORE_PASSWORD: ${{ secrets.VAS_KEYSTORE_PASSWORD }}
+      - name: Verify the release signature
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          echo "Using apksigner: $APKSIGNER"
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee /tmp/vas-certs.txt
+          echo "Signer SHA-256 digest (must equal the release keystore fingerprint):"
+          grep "SHA-256 digest" /tmp/vas-certs.txt
       - uses: actions/upload-artifact@v4
-        with: {name: apk, path: app/build/outputs/apk/debug/app-debug.apk}
+        with: {name: apk, path: app/build/outputs/apk/release/app-release.apk}
