@@ -3030,3 +3030,88 @@ new strings). Manifest unchanged — no INTERNET
 permission. The signed CI run is reported with the
 delivery. NOT yet field-verified: the owner's clip
 re-run on his phone is the remaining proof.
+
+## TD-043 — 0.14.3: the NLLB 'لا' loop on broken Hindi fragments, and Devanagari fragment joining (2026-12-09)
+
+THE FIELD REPORT. The owner translated a Hindi horror
+film (DAANAV) to Arabic on 0.14.2 and found whole
+subtitle lines replaced by the word 'لا' repeated
+about ninety times, plus lines whose words never
+translated. He exported both transcripts from the app
+itself: the Arabic output (447 lines) and the Hindi
+original (447 lines).
+
+DIAGNOSIS (measured, host, the app's own engine).
+The flood line in the Arabic file is 'لا' x99 at
+exactly 395 chars, and it appears FOUR times (lines
+19, 171, 187, 190) — the same broken source fragment
+recurring in the film. The four Hindi source lines are
+short ASR-garbled fragments. Run through the shipped
+NLLB-200-distilled-600M (quantized, Transformers.js,
+the worker's exact call shape: greedy, no generation
+bounds), all four reproduced the flood exactly: 99
+words, one run of 99. Two control lines reproduced the
+phone's outputs word for word ('من هو السير؟'), proving
+the host stack is faithful to the phone's engine. Root
+cause: the worker called the pipeline with no
+repetition guard and no length bound, so on a fragment
+the decoder cannot ground, it loops its most likely
+token to the generation ceiling — each loop also
+burning over a minute of translation time.
+
+THE GUARD (measured before adoption). Five candidate
+settings were run on the flood lines plus good lines.
+repetition_penalty (1.2 and 1.5) cured the floods but
+REWROTE good lines — rejected. no_repeat_ngram_size 2
+cured the floods but altered one good line. The winner,
+no_repeat_ngram_size 3: flood-19 becomes
+'لا، لا، أنا لست كذلك' (5 words, ~7 s instead of ~90 s),
+flood-187 becomes 'لا، لا، أنا لا أجد نفسي', and every
+good line stayed byte-identical. A proportional token
+cap rides along as a hard ceiling for loop shapes a
+trigram ban cannot catch: max_new_tokens =
+min(200, max(64, 3 x unit words + 40)); measured
+combined with the ban, it changed no output. Final
+regression with the shipped formula: 21 good lines
+across ar->en, en->ar, en->hi, ar->hi, hi->en, hi->ar,
+en->tr, tr->ar (reference sentences plus one long
+English sentence) — 21 identical, 0 different. The
+shipped worker was also driven through a stubbed-
+pipeline harness proving the guard options reach every
+unit call with the right caps (8/8 checks).
+
+DEVANAGARI JOINING (the owner's second ask: improve
+the Hindi transcription itself). The pipeline was
+inspected first: language is already locked to the
+user's choice, the model is the whisper-medium he
+chose at TD-015, decoding is greedy, chunks are sane.
+The visible fracture in his lines ('मे र ी ा') is the
+recognizer splitting letters from their combining
+signs. DevanagariJoin removes exactly the spaces that
+can never be word boundaries — before a Devanagari
+combining mark, and right after a virama — collapses
+3+ space runs and trims. Measured on his real 447
+lines before adoption: 254 lines change, and an
+integrity check proves only spaces are removed (the
+space-stripped before/after strings are identical);
+the shipped Kotlin passes the same test on the same
+file (254 changed, integrity held, Latin text
+untouched). Applied in AsrEngine to Hindi output only,
+so the translator downstream receives the joined text
+too. HONEST SCOPE, stated to the owner: joining is
+cosmetic glue — on badly garbled lines it joins junk
+to junk, and it cannot restore letters the recognizer
+never heard. A greedy-vs-beam ASR comparison was NOT
+run: the sherpa medium model is not present host-side
+and downloading ~1 GB on speculation breaks the
+owner's no-downloads-without-his-word rule; it stays
+an offered, unmeasured option with its 2-3x time cost
+named.
+
+NOT changed: the completeness guard, sentence
+splitting, the ASR model, decoding method, chunking,
+and every other language's behaviour (the MT guard is
+in the shared worker, so all pairs gain the loop
+protection with the no-harm proof above). NOT yet
+field-verified: 0.14.3 on the owner's phone against
+the same film is the remaining proof.

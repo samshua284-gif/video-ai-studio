@@ -56,6 +56,24 @@ function splitSentences(t) {
   return out.length ? out : [String(t)];
 }
 
+// Repetition guard (0.14.3): a broken source fragment can make
+// greedy decoding loop a single token to the generation ceiling —
+// measured on the owner's real failing lines (Hindi film ASR
+// fragments ending in a negation): 'لا' repeated 99 times, four
+// times in one film, each loop also burning over a minute of
+// translation time. Measured cure: no_repeat_ngram_size 3 ended
+// every loop ('لا، لا، أنا لست كذلك') and left every good line
+// byte-identical across the ar/en/hi/tr pairs. The proportional
+// token cap is a hard ceiling for loop shapes a trigram ban
+// cannot catch. repetition_penalty was measured and rejected:
+// it rewrote good lines. The cap scales with the unit's word
+// count so a long legitimate sentence is never truncated.
+function guardOptions(unit) {
+  var words = unit.trim().split(/\s+/).filter(Boolean).length;
+  var cap = Math.min(200, Math.max(64, 3 * words + 40));
+  return { no_repeat_ngram_size: 3, max_new_tokens: cap };
+}
+
 // One raw attempt (0.9.2, TD-020): resolves to { text, error }.
 // Until 0.9.1 an exception here was swallowed into '' — the
 // engine could fail on every unit of a whole job and the job
@@ -67,7 +85,12 @@ function splitSentences(t) {
 function translateOnce(pipe, unit, srcLang, tgtLang) {
   var attempt;
   try {
-    attempt = pipe(unit, { src_lang: srcLang, tgt_lang: tgtLang });
+    var g = guardOptions(unit);
+    attempt = pipe(unit, {
+      src_lang: srcLang, tgt_lang: tgtLang,
+      no_repeat_ngram_size: g.no_repeat_ngram_size,
+      max_new_tokens: g.max_new_tokens
+    });
   } catch (err) {
     attempt = Promise.reject(err);
   }

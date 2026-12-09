@@ -401,8 +401,12 @@ class AsrEngine(private val context: Context) {
                     // Cancelled and the partials are dropped.
                     break
                 }
-                if (SpeechTextFilter.keep(text)) {
-                    segments += AsrSegment(chunk.startSec, chunk.endSec, text, chunk.spans)
+                // 0.14.3: glue fractured Devanagari letters back
+                // together before the text is kept, shown or fed
+                // to the translator (Hindi only; see DevanagariJoin).
+                val cleaned = if (language == "hi") DevanagariJoin.join(text) else text
+                if (SpeechTextFilter.keep(cleaned)) {
+                    segments += AsrSegment(chunk.startSec, chunk.endSec, cleaned, chunk.spans)
                 }
             }
             done++
