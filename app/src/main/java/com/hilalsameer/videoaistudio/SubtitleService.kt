@@ -16,6 +16,7 @@ import com.hilalsameer.videoaistudio.media.AsrEngine
 import com.hilalsameer.videoaistudio.media.AutoSync
 import com.hilalsameer.videoaistudio.media.BurnColour
 import com.hilalsameer.videoaistudio.media.BurnStyle
+import com.hilalsameer.videoaistudio.media.BurnTextClean
 import com.hilalsameer.videoaistudio.media.MediaCommands
 import com.hilalsameer.videoaistudio.media.MediaEngine
 import com.hilalsameer.videoaistudio.media.SrtParser
@@ -188,6 +189,33 @@ class SubtitleService : Service() {
                         )
                         f.absolutePath
                     }
+                }
+            }
+            // 0.14.4 (TD-044): plain writing only on the burn
+            // copy — decoration and font-undrawable characters
+            // stripped, foreign-hallucination cues dropped,
+            // timings untouched (BurnTextClean). Any failure
+            // here falls back to the uncleaned file rather
+            // than failing the burn.
+            burnSrtPath = withContext(Dispatchers.IO) {
+                try {
+                    val parsed = SrtParser.parse(
+                        File(burnSrtPath).readText(Charsets.UTF_8)
+                    )
+                    val cleaned = BurnTextClean.cleanCues(parsed)
+                    if (cleaned.isEmpty()) {
+                        burnSrtPath
+                    } else {
+                        val f = File(
+                            File(burnSrtPath).parentFile, "burn_clean.srt"
+                        )
+                        f.writeText(
+                            SubtitleFormat.buildSrt(cleaned), Charsets.UTF_8
+                        )
+                        f.absolutePath
+                    }
+                } catch (e: Exception) {
+                    burnSrtPath
                 }
             }
             val base = name.substringBeforeLast('.', name)

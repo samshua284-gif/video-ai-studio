@@ -3115,3 +3115,52 @@ in the shared worker, so all pairs gain the loop
 protection with the no-harm proof above). NOT yet
 field-verified: 0.14.3 on the owner's phone against
 the same film is the remaining proof.
+
+## TD-044 — 0.14.4: tofu boxes in the burned Arabic subtitles (2026-12-10)
+
+Field report with screenshot: after transcription,
+translation and burn of the DAANAV film, the burned
+Arabic cues show boxes between clauses, and some words
+have no translation. Measured on the owner's real
+447-line Arabic output against the bundled burn font
+(Noto Naskh Arabic, 1122 glyphs in cmap): 415 characters
+the font cannot draw — `"` x179 (the boxes between
+clauses; NLLB wraps speech in quotes), `(` x80, `)` x73,
+`-` x10, `[`/`_` x3 each, and whole hallucinated lines
+in foreign scripts (Latin «Mind your own»,
+«[BLANK_AUDIO», Cyrillic, Japanese, Chinese, Spanish,
+Portuguese) — those lines are the «words without
+translation». The font has no Latin letters at all, so
+any such character burns as a box; the translation file
+itself is fine in a text editor.
+
+Owner's order, verbatim: «فقط كتابة بدون أي شيء ولكن
+الكتابة تتزامن مع الكلمات» — plain writing only, and
+the writing stays in sync with the words. Fix:
+BurnTextClean, applied in SubtitleService to the burn
+copy only (exports untouched). Decoration — quotes,
+brackets, dashes, ellipsis and kin — is stripped in
+every language. When the majority of cues carry Arabic
+letters the file is an Arabic burn: only what the font
+can draw survives (Arabic blocks, digits, sentence
+punctuation), and a cue left with no Arabic letter is
+dropped rather than shown as boxes. A non-Arabic file
+keeps its letters; Latin burn boxes remain a
+pre-existing font limit, outside this fix's scope. Cue
+timings pass through untouched.
+
+Measured before adoption on the owner's 447 lines:
+boxes 415 -> 0, 108 cues stripped of decoration, 13
+cues dropped — every dropped cue a foreign
+hallucination or bare punctuation («Hmm», «!», the
+Cyrillic/Japanese/Chinese lines), no Arabic word lost;
+«"أحسنت"» -> «أحسنت», «(ماري)» -> «ماري»,
+«¿Sin duda، دي؟» -> «دي؟». The shipped Kotlin passes
+the same counts host-side (kept=434, dropped=13,
+changed=108, timings asserted unchanged, English-mode
+sanity). NOT yet field-verified: 0.14.4 on the owner's
+phone, re-burning the same film, is the remaining
+proof. Still open from 0.14.3: the owner's verdict on
+the four former flood lines, and the cause of the
+long-film transcription auto-cancel at ~3% (short clip
+transcribes fine; the full pipeline later completed).
