@@ -191,9 +191,7 @@ class QueueService : Service() {
                 }
             }
             outFile = File(exportsDir(this), queueOutputName(queueJob))
-            val result = engine.run(
-                queueArgsFor(queueJob, input.absolutePath, outFile.absolutePath)
-            ) { ms ->
+            val onProgress: (Long) -> Unit = { ms ->
                 val base = if (queueJob.op == QueueOp.TRIM &&
                     queueJob.endSec > queueJob.startSec
                 ) {
@@ -206,6 +204,19 @@ class QueueService : Service() {
                 val pct = (base * 100).roundToInt()
                 updateNotification(
                     getString(R.string.m8_notif_progress, position, total, pct), pct
+                )
+            }
+            // EXTRACT runs the TD-045 rescue ladder, exactly as
+            // the single-file tool does.
+            val result = if (queueJob.op == QueueOp.EXTRACT) {
+                engine.runExtractAudio(
+                    input.absolutePath, outFile.absolutePath,
+                    queueJob.mp3, queueJob.bitrateKbps, onProgress
+                )
+            } else {
+                engine.run(
+                    queueArgsFor(queueJob, input.absolutePath, outFile.absolutePath),
+                    onProgress
                 )
             }
             return when {

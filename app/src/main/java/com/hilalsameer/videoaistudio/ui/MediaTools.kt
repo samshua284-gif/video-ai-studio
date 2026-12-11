@@ -238,7 +238,7 @@ fun MediaToolScreen(kind: ToolKind, state: StudioState, onBack: () -> Unit) {
                     }
                 }
                 job = JobUi.Running(0f)
-                val result = engine.run(args) { processedMs ->
+                val onProgress: (Long) -> Unit = { processedMs ->
                     val frac = if (info.durationMs > 0) {
                         (processedMs.toFloat() / info.durationMs).coerceIn(0f, 1f)
                     } else 0f
@@ -247,6 +247,17 @@ fun MediaToolScreen(kind: ToolKind, state: StudioState, onBack: () -> Unit) {
                         (processedMs / 1000.0 / (endSec - startSec)).toFloat().coerceIn(0f, 1f)
                     } else frac
                     job = JobUi.Running(adj)
+                }
+                // EXTRACT runs the TD-045 rescue ladder (a corrupt
+                // channel layout must not kill the conversion);
+                // the other tools run their single command.
+                val result = if (kind == ToolKind.EXTRACT) {
+                    engine.runExtractAudio(
+                        input.absolutePath, outFile.absolutePath, mp3, bitrate,
+                        onProgress
+                    )
+                } else {
+                    engine.run(args, onProgress)
                 }
                 when {
                     result.cancelled -> job = JobUi.Cancelled

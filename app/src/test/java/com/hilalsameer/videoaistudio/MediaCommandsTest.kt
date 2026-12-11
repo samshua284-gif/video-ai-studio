@@ -26,6 +26,30 @@ class MediaCommandsTest {
     }
 
     @Test
+    fun rescueExtractionPansToFirstTwoChannels() {
+        // TD-045: the rescue command carries the explicit pan
+        // downmix AFTER the input and BEFORE the codec, and the
+        // plain command must NOT carry it (proper downmix first).
+        val rescue = MediaCommands.extractAudioRescue(
+            "in.mp4", "out.mp3", mp3 = true, bitrateKbps = 192
+        )
+        val af = rescue.indexOf("-af")
+        assertTrue(af > rescue.indexOf("in.mp4"))
+        assertEquals("pan=stereo|c0=c0|c1=c1", rescue[af + 1])
+        assertTrue(af < rescue.indexOf("-codec:a"))
+        assertEquals("out.mp3", rescue.last())
+        val plain = MediaCommands.extractAudio(
+            "in.mp4", "out.mp3", mp3 = true, bitrateKbps = 192
+        )
+        assertFalse(plain.contains("-af"))
+        val rescueWav = MediaCommands.extractAudioRescue(
+            "in.mp4", "out.wav", mp3 = false, bitrateKbps = 192
+        )
+        assertTrue(rescueWav.joinToString(" ").contains("pcm_s16le"))
+        assertTrue(rescueWav.contains("pan=stereo|c0=c0|c1=c1"))
+    }
+
+    @Test
     fun trimSeeksBeforeInputAndUsesDuration() {
         val args = MediaCommands.trim("in.mp4", "out.mp4", 10.0, 25.5)
         val ss = args.indexOf("-ss")

@@ -3164,3 +3164,36 @@ proof. Still open from 0.14.3: the owner's verdict on
 the four former flood lines, and the cause of the
 long-film transcription auto-cancel at ~3% (short clip
 transcribes fine; the full pipeline later completed).
+
+## TD-045 — 0.14.5: MP3 extraction dies on a corrupt channel layout (2026-12-11)
+
+Field report with screenshot: converting a video to MP3
+(192 kbps) fails outright. The engine log is decisive:
+the AAC decoder hits a corrupt frame ("Reserved bit
+set", "Invalid data found when processing input") and
+reports 13 channels with no layout; libmp3lame accepts
+mono/stereo only, so the automatic aresample rematrix
+to stereo cannot be built — "Rematrix is needed between
+13 channels and stereo but there is not enough
+information to do it" — and the whole conversion dies
+with a zero-byte output. An AAC encoder refuses 13
+channels, so the 13 is decoder misreading, not a real
+encode.
+
+Reproduced host-side with a synthesized 13-channel
+unknown-layout stream: the shipped command fails with
+that exact rematrix line; the same command plus an
+explicit pan downmix (`pan=stereo|c0=c0|c1=c1`, first
+two channels) yields a valid stereo MP3, and pan also
+survives mono and 5.1 inputs. Normal stereo, 5.1 and
+mono files all pass the plain command unchanged.
+
+Fix: a rescue ladder in MediaEngine.runExtractAudio —
+plain command first (its proper downmix keeps the centre
+channel on sane surround tracks, which pan c0/c1 would
+drop), and on failure, never on cancel, one retry with
+the pan command. Wired into both extraction call sites:
+the single-file tool and the queue service. Unit test
+asserts the pan argument's position and that the plain
+command stays pan-free. NOT yet field-verified: 0.14.5
+on the owner's phone against the same video.

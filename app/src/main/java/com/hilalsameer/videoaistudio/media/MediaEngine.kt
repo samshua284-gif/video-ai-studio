@@ -35,6 +35,39 @@ object MediaCommands {
         }
 
     /**
+     * Rescue extraction (0.14.5, TD-045): the same extraction
+     * with an explicit pan downmix to the first two channels.
+     * Field fault: a corrupt AAC frame made the decoder report
+     * 13 channels with no layout, and the automatic aresample
+     * rematrix to stereo (libmp3lame takes mono/stereo only)
+     * killed the whole conversion — "Rematrix is needed
+     * between 13 channels and stereo but there is not enough
+     * information to do it". Reproduced host-side with a
+     * 13-channel unknown-layout stream: the plain command
+     * fails with that exact line, this command yields a valid
+     * stereo file; pan also survives mono and 5.1 inputs.
+     * Rescue only, never primary: on a sane surround track the
+     * plain command's proper downmix keeps the centre channel
+     * that pan c0/c1 would drop.
+     */
+    fun extractAudioRescue(input: String, output: String, mp3: Boolean, bitrateKbps: Int): Array<String> =
+        if (mp3) {
+            arrayOf(
+                "-y", "-i", input,
+                "-vn", "-af", "pan=stereo|c0=c0|c1=c1",
+                "-codec:a", "libmp3lame", "-b:a", "${bitrateKbps}k",
+                output
+            )
+        } else {
+            arrayOf(
+                "-y", "-i", input,
+                "-vn", "-af", "pan=stereo|c0=c0|c1=c1",
+                "-codec:a", "pcm_s16le",
+                output
+            )
+        }
+
+    /**
      * Frame-accurate trim: input seeking (-ss before -i) with a full
      * re-encode, so the cut lands on the requested second rather than
      * the nearest keyframe.
@@ -470,6 +503,31 @@ class MediaEngine {
             activeSessionId = session.sessionId
             cont.invokeOnCancellation { FFmpegKit.cancel(session.sessionId) }
         }
+
+    /**
+     * Audio extraction with the TD-045 rescue ladder: the plain
+     * command first (proper downmix on sane tracks); on failure
+     * — never on cancel — one retry with the pan downmix that
+     * survives a corrupt/unknown channel layout. The returned
+     * result is the rescue's when the ladder reaches it.
+     */
+    suspend fun runExtractAudio(
+        input: String,
+        output: String,
+        mp3: Boolean,
+        bitrateKbps: Int,
+        onProgress: (Long) -> Unit
+    ): FFmpegResult {
+        val first = run(
+            MediaCommands.extractAudio(input, output, mp3, bitrateKbps),
+            onProgress
+        )
+        if (first.success || first.cancelled) return first
+        return run(
+            MediaCommands.extractAudioRescue(input, output, mp3, bitrateKbps),
+            onProgress
+        )
+    }
 }
 
 /** Copies a picked content URI into the app cache so FFmpeg can seek in it. */
