@@ -3197,3 +3197,32 @@ the single-file tool and the queue service. Unit test
 asserts the pan argument's position and that the plain
 command stays pan-free. NOT yet field-verified: 0.14.5
 on the owner's phone against the same video.
+
+## TD-046 — 0.14.6: the rescue ladder meets the corrupt frame itself (2026-12-11)
+
+Field report, same evening as 0.14.5: MP3 extraction now
+closes the whole app (Samsung error dialog), and clearing
+cache did not help. Reading: 0.14.4 stopped at the
+rematrix wall with an error card; the 0.14.5 pan rescue
+passes that wall and decodes INTO the corrupt AAC frame
+that invented 13 channels, and the native decoder dies
+there — a process crash no Kotlin catch can hold. The
+exact crash point on the owner's file is unproven (he did
+not report the progress percentage, and the file is not
+here); the mechanism is the only new code path between
+the error card and the crash.
+
+Fix: harden the rescue command only — discard corrupt
+packets before decode (-fflags +discardcorrupt,
+-err_detect ignore_err, both input options) and append
+aresample=async=1 after the pan so dropped packets leave
+no timestamp hole. A dropped corrupt packet costs a
+fraction of a second of audio; the alternative is the
+crash. Host-side the hardened command produces valid
+stereo MP3s from all five synthetic cases: 13-channel
+unknown layout, byte-corrupted AAC (40 flipped bytes),
+mono, stereo, 5.1. The plain primary command is
+unchanged. NOT yet field-verified: 0.14.6 on the owner's
+phone against the same video; if it still crashes, the
+next evidence step is the file itself, or the progress
+percentage at the crash.

@@ -49,19 +49,35 @@ object MediaCommands {
      * Rescue only, never primary: on a sane surround track the
      * plain command's proper downmix keeps the centre channel
      * that pan c0/c1 would drop.
+     *
+     * 0.14.6 (TD-046): on the owner's phone the 0.14.5 rescue
+     * got past the rematrix wall and then the whole app died
+     * (native crash, Samsung's error dialog) — the corrupt
+     * frame that invented 13 channels is still in the stream,
+     * and decoding into it is what the plain command never
+     * survived long enough to do. The rescue therefore also
+     * discards corrupt packets before decode
+     * (+discardcorrupt, ignore_err) and lets aresample absorb
+     * the timestamp gaps the dropped packets leave. Host-side
+     * the hardened command yields valid stereo MP3s from the
+     * 13-channel stream, a byte-corrupted AAC, and mono /
+     * stereo / 5.1 files alike; the owner's file remains the
+     * field proof.
      */
     fun extractAudioRescue(input: String, output: String, mp3: Boolean, bitrateKbps: Int): Array<String> =
         if (mp3) {
             arrayOf(
-                "-y", "-i", input,
-                "-vn", "-af", "pan=stereo|c0=c0|c1=c1",
+                "-y", "-fflags", "+discardcorrupt",
+                "-err_detect", "ignore_err", "-i", input,
+                "-vn", "-af", "pan=stereo|c0=c0|c1=c1,aresample=async=1",
                 "-codec:a", "libmp3lame", "-b:a", "${bitrateKbps}k",
                 output
             )
         } else {
             arrayOf(
-                "-y", "-i", input,
-                "-vn", "-af", "pan=stereo|c0=c0|c1=c1",
+                "-y", "-fflags", "+discardcorrupt",
+                "-err_detect", "ignore_err", "-i", input,
+                "-vn", "-af", "pan=stereo|c0=c0|c1=c1,aresample=async=1",
                 "-codec:a", "pcm_s16le",
                 output
             )

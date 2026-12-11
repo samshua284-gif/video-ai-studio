@@ -35,18 +35,23 @@ class MediaCommandsTest {
         )
         val af = rescue.indexOf("-af")
         assertTrue(af > rescue.indexOf("in.mp4"))
-        assertEquals("pan=stereo|c0=c0|c1=c1", rescue[af + 1])
+        assertEquals("pan=stereo|c0=c0|c1=c1,aresample=async=1", rescue[af + 1])
         assertTrue(af < rescue.indexOf("-codec:a"))
         assertEquals("out.mp3", rescue.last())
+        // TD-046: corrupt packets are discarded before decode —
+        // both flags are INPUT options, before -i.
+        assertTrue(rescue.indexOf("+discardcorrupt") in 0 until rescue.indexOf("-i"))
+        assertTrue(rescue.indexOf("ignore_err") in 0 until rescue.indexOf("-i"))
         val plain = MediaCommands.extractAudio(
             "in.mp4", "out.mp3", mp3 = true, bitrateKbps = 192
         )
         assertFalse(plain.contains("-af"))
+        assertFalse(plain.contains("+discardcorrupt"))
         val rescueWav = MediaCommands.extractAudioRescue(
             "in.mp4", "out.wav", mp3 = false, bitrateKbps = 192
         )
         assertTrue(rescueWav.joinToString(" ").contains("pcm_s16le"))
-        assertTrue(rescueWav.contains("pan=stereo|c0=c0|c1=c1"))
+        assertTrue(rescueWav.contains("pan=stereo|c0=c0|c1=c1,aresample=async=1"))
     }
 
     @Test
