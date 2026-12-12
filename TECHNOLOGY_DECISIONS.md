@@ -3261,3 +3261,14 @@ owner's phone against the same video — that is the test
 0.14.7 asks for, and if the platform decoder also refuses
 the stream, the error card will now say so instead of the
 app dying.
+
+## TD-048 — 0.14.8: 64/96 kbps extraction choices (2026-12-12)
+
+Owner's order, same morning his 80-minute film's MP3 came
+out 115 MB at 192 kbps — too large to send for subtitle
+translation. The extract tool (and the queue's extract
+options, kept in step) now offer 64, 96, 128, 192, 320
+kbps. At 64 kbps his film's audio is ~38 MB with speech
+still clear enough to transcribe. No engine change: the
+bitrate already flowed through MediaCommands.extractAudio;
+host-checked that libmp3lame honours 64k/96k exactly.

@@ -332,7 +332,7 @@ fun MediaToolScreen(kind: ToolKind, state: StudioState, onBack: () -> Unit) {
                 if (mp3) {
                     Spacer(Modifier.height(8.dp))
                     Text(stringResource(R.string.m2_bitrate), style = MaterialTheme.typography.titleSmall)
-                    listOf(128, 192, 320).forEach { b ->
+                    listOf(64, 96, 128, 192, 320).forEach { b ->
                         RadioRow("$b kbps", bitrate == b) { bitrate = b }
                     }
                 }
