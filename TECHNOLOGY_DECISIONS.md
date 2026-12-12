@@ -3226,3 +3226,38 @@ unchanged. NOT yet field-verified: 0.14.6 on the owner's
 phone against the same video; if it still crashes, the
 next evidence step is the file itself, or the progress
 percentage at the crash.
+
+## TD-047 — 0.14.7: extraction rescue moves to the platform decoder (2026-12-12)
+
+Field verdict on 0.14.6: same crash, ~3 s after the tap.
+Host-side, FFmpeg 6.0.1 (the shipped FFmpegKit 6.0-2's
+version) survives both synthetic cases (13-channel unknown
+layout; byte-corrupted AAC) through the hardened rescue
+command — so the crash lives in that file's specific
+corruption inside FFmpeg's AAC decoder, unreproducible and
+unpatchable blind. Two rescue attempts on conjecture are
+enough; the FFmpeg pan rescue is REMOVED, and no FFmpeg
+decode of a stream that already failed is attempted again.
+
+New ladder: plain FFmpeg extraction first; on failure, the
+platform decoder rung (media/PlatformAudioExtract.kt) —
+MediaExtractor + MediaCodec decode the audio track to a
+16-bit PCM WAV (first two channels kept), then FFmpeg only
+encodes that clean WAV to MP3; for WAV output the platform
+WAV is the result. The platform decoder runs in the media
+server process, so a corrupt frame surfaces as a catchable
+codec error and the app survives to show it. Stall guard
+(~30 s without buffer movement), cancel flag wired through
+MediaEngine.cancel(), partial WAV deleted on any failure.
+Cost: a temporary WAV beside the output (~176 KB/s of
+audio) during the rescue only.
+
+Verified host-side: the shipped PlatformAudioExtract.kt
+compiles against android.jar and its pure helpers (WAV
+header, 13->2 channel downmix, mono/stereo passthrough)
+pass; the same assertions are unit tests in CI. NOT yet
+field-verified: the MediaCodec decode itself on the
+owner's phone against the same video — that is the test
+0.14.7 asks for, and if the platform decoder also refuses
+the stream, the error card will now say so instead of the
+app dying.

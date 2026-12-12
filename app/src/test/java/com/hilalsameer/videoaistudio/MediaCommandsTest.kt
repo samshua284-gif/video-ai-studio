@@ -26,32 +26,40 @@ class MediaCommandsTest {
     }
 
     @Test
-    fun rescueExtractionPansToFirstTwoChannels() {
-        // TD-045: the rescue command carries the explicit pan
-        // downmix AFTER the input and BEFORE the codec, and the
-        // plain command must NOT carry it (proper downmix first).
-        val rescue = MediaCommands.extractAudioRescue(
-            "in.mp4", "out.mp3", mp3 = true, bitrateKbps = 192
-        )
-        val af = rescue.indexOf("-af")
-        assertTrue(af > rescue.indexOf("in.mp4"))
-        assertEquals("pan=stereo|c0=c0|c1=c1,aresample=async=1", rescue[af + 1])
-        assertTrue(af < rescue.indexOf("-codec:a"))
-        assertEquals("out.mp3", rescue.last())
-        // TD-046: corrupt packets are discarded before decode —
-        // both flags are INPUT options, before -i.
-        assertTrue(rescue.indexOf("+discardcorrupt") in 0 until rescue.indexOf("-i"))
-        assertTrue(rescue.indexOf("ignore_err") in 0 until rescue.indexOf("-i"))
-        val plain = MediaCommands.extractAudio(
-            "in.mp4", "out.mp3", mp3 = true, bitrateKbps = 192
-        )
-        assertFalse(plain.contains("-af"))
-        assertFalse(plain.contains("+discardcorrupt"))
-        val rescueWav = MediaCommands.extractAudioRescue(
-            "in.mp4", "out.wav", mp3 = false, bitrateKbps = 192
-        )
-        assertTrue(rescueWav.joinToString(" ").contains("pcm_s16le"))
-        assertTrue(rescueWav.contains("pan=stereo|c0=c0|c1=c1,aresample=async=1"))
+    fun platformWavHeaderIsCanonical() {
+        // TD-047: the platform-decoder rung writes its own WAV;
+        // the header must be the canonical 44-byte PCM form.
+        val h = com.hilalsameer.videoaistudio.media.PlatformAudioExtract
+            .wavHeader(sampleRate = 44100, channels = 2, dataBytes = 176400)
+        assertEquals(44, h.size)
+        assertEquals("RIFF", String(h, 0, 4, Charsets.US_ASCII))
+        assertEquals("WAVE", String(h, 8, 4, Charsets.US_ASCII))
+        assertEquals("fmt ", String(h, 12, 4, Charsets.US_ASCII))
+        assertEquals("data", String(h, 36, 4, Charsets.US_ASCII))
+        fun leInt(off: Int) =
+            (h[off].toInt() and 0xFF) or ((h[off + 1].toInt() and 0xFF) shl 8) or
+                ((h[off + 2].toInt() and 0xFF) shl 16) or
+                ((h[off + 3].toInt() and 0xFF) shl 24)
+        assertEquals(36 + 176400, leInt(4))   // RIFF size
+        assertEquals(44100, leInt(24))        // sample rate
+        assertEquals(176400, leInt(28))       // byte rate
+        assertEquals(176400, leInt(40))       // data size
+    }
+
+    @Test
+    fun platformDownmixKeepsFirstTwoChannels() {
+        // TD-047: a corrupt stream can claim 13 channels; the
+        // WAV handed to the MP3 encoder keeps channels 0 and 1.
+        val p = com.hilalsameer.videoaistudio.media.PlatformAudioExtract
+        val frame = ByteArray(13 * 2) { it.toByte() }
+        val twoFrames = frame + frame
+        val out = p.downmixToStereo(twoFrames, twoFrames.size, channels = 13)
+        assertEquals(8, out.size)
+        assertEquals(listOf<Byte>(0, 1, 2, 3, 0, 1, 2, 3), out.toList())
+        // Mono and stereo pass through untouched.
+        val stereo = ByteArray(8) { (it + 10).toByte() }
+        assertEquals(stereo.toList(), p.downmixToStereo(stereo, 8, 2).toList())
+        assertEquals(stereo.toList(), p.downmixToStereo(stereo, 8, 1).toList())
     }
 
     @Test

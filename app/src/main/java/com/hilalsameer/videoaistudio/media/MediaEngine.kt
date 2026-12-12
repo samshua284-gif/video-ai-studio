@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -30,55 +32,6 @@ object MediaCommands {
             arrayOf(
                 "-y", "-i", input,
                 "-vn", "-codec:a", "pcm_s16le",
-                output
-            )
-        }
-
-    /**
-     * Rescue extraction (0.14.5, TD-045): the same extraction
-     * with an explicit pan downmix to the first two channels.
-     * Field fault: a corrupt AAC frame made the decoder report
-     * 13 channels with no layout, and the automatic aresample
-     * rematrix to stereo (libmp3lame takes mono/stereo only)
-     * killed the whole conversion — "Rematrix is needed
-     * between 13 channels and stereo but there is not enough
-     * information to do it". Reproduced host-side with a
-     * 13-channel unknown-layout stream: the plain command
-     * fails with that exact line, this command yields a valid
-     * stereo file; pan also survives mono and 5.1 inputs.
-     * Rescue only, never primary: on a sane surround track the
-     * plain command's proper downmix keeps the centre channel
-     * that pan c0/c1 would drop.
-     *
-     * 0.14.6 (TD-046): on the owner's phone the 0.14.5 rescue
-     * got past the rematrix wall and then the whole app died
-     * (native crash, Samsung's error dialog) — the corrupt
-     * frame that invented 13 channels is still in the stream,
-     * and decoding into it is what the plain command never
-     * survived long enough to do. The rescue therefore also
-     * discards corrupt packets before decode
-     * (+discardcorrupt, ignore_err) and lets aresample absorb
-     * the timestamp gaps the dropped packets leave. Host-side
-     * the hardened command yields valid stereo MP3s from the
-     * 13-channel stream, a byte-corrupted AAC, and mono /
-     * stereo / 5.1 files alike; the owner's file remains the
-     * field proof.
-     */
-    fun extractAudioRescue(input: String, output: String, mp3: Boolean, bitrateKbps: Int): Array<String> =
-        if (mp3) {
-            arrayOf(
-                "-y", "-fflags", "+discardcorrupt",
-                "-err_detect", "ignore_err", "-i", input,
-                "-vn", "-af", "pan=stereo|c0=c0|c1=c1,aresample=async=1",
-                "-codec:a", "libmp3lame", "-b:a", "${bitrateKbps}k",
-                output
-            )
-        } else {
-            arrayOf(
-                "-y", "-fflags", "+discardcorrupt",
-                "-err_detect", "ignore_err", "-i", input,
-                "-vn", "-af", "pan=stereo|c0=c0|c1=c1,aresample=async=1",
-                "-codec:a", "pcm_s16le",
                 output
             )
         }
@@ -490,7 +443,11 @@ class MediaEngine {
     @Volatile
     private var activeSessionId: Long = -1L
 
+    @Volatile
+    private var platformCancel = false
+
     fun cancel() {
+        platformCancel = true
         val id = activeSessionId
         if (id >= 0) FFmpegKit.cancel(id)
     }
@@ -521,11 +478,15 @@ class MediaEngine {
         }
 
     /**
-     * Audio extraction with the TD-045 rescue ladder: the plain
-     * command first (proper downmix on sane tracks); on failure
-     * — never on cancel — one retry with the pan downmix that
-     * survives a corrupt/unknown channel layout. The returned
-     * result is the rescue's when the ladder reaches it.
+     * Audio extraction ladder (TD-045, TD-047): the plain
+     * FFmpeg command first (proper downmix on sane tracks).
+     * On failure — never on cancel — the platform decoder
+     * rung: Android's own decoder turns the track into a
+     * clean WAV (PlatformAudioExtract), and FFmpeg then only
+     * encodes that WAV. The earlier FFmpeg pan rescue was
+     * removed in 0.14.7: on the owner's corrupt file it
+     * crashed the whole app natively (TD-046), so no FFmpeg
+     * decode of a failed stream is ever attempted again.
      */
     suspend fun runExtractAudio(
         input: String,
@@ -534,15 +495,52 @@ class MediaEngine {
         bitrateKbps: Int,
         onProgress: (Long) -> Unit
     ): FFmpegResult {
+        platformCancel = false
         val first = run(
             MediaCommands.extractAudio(input, output, mp3, bitrateKbps),
             onProgress
         )
         if (first.success || first.cancelled) return first
-        return run(
-            MediaCommands.extractAudioRescue(input, output, mp3, bitrateKbps),
+        if (platformCancel) return FFmpegResult(false, true, first.output)
+
+        val tempWav = File("$output.platform.wav")
+        val decodeError = withContext(Dispatchers.IO) {
+            PlatformAudioExtract.decodeToWav(
+                File(input), tempWav,
+                isCancelled = { platformCancel },
+                onProgress = onProgress
+            )
+        }
+        if (decodeError != null) {
+            tempWav.delete()
+            return if (decodeError == "cancelled" || platformCancel) {
+                FFmpegResult(false, true, first.output)
+            } else {
+                FFmpegResult(
+                    false, false,
+                    first.output + "\n" + decodeError
+                )
+            }
+        }
+        if (!mp3) {
+            // WAV was the goal: the platform WAV IS the output.
+            val outFile = File(output)
+            outFile.delete()
+            val moved = tempWav.renameTo(outFile)
+            if (!moved) {
+                tempWav.copyTo(outFile, overwrite = true)
+                tempWav.delete()
+            }
+            return FFmpegResult(true, false, first.output)
+        }
+        val encoded = run(
+            MediaCommands.extractAudio(
+                tempWav.absolutePath, output, mp3 = true, bitrateKbps
+            ),
             onProgress
         )
+        tempWav.delete()
+        return encoded
     }
 }
 
